@@ -253,6 +253,7 @@ S['fireworks-busted'] = {
     s = await bot.until(q => { if (q.state === 'ride') rode = true; return q.state === 'lockedUp' && q.stateT > 1.3; }, 90, 200);
     ok(s, 'no locked-up card after the ride'); ok(rode, 'no paddy-wagon ride');
     await bot.press('Enter'); bot.giveUp = false;
+    s = await bot.until(q => q.state === 'released' && q.stateT > 1.3, 20, 200); ok(s, 'no release card after the lock-up'); await bot.press('Enter'); // SET OFF FROM THE GATE
     s = await bot.until(q => q.state === 'play', 20, 200); ok(s, 'not let out after the lock-up');
     const bike = await bot.call('nearestCar', s.x, s.y, ['bike', 'bmx']); ok(bike && bike.d < 40, 'no bike at the lock-up gate');
     bot.log('released: ' + lastMsgs(s));
@@ -298,6 +299,7 @@ S['fireworks-busted-kept'] = {
     s = await bot.until(q => { if (q.state === 'ride') rode = true; return q.state === 'lockedUp' && q.stateT > 1.3; }, 90, 200);
     ok(s, 'no locked-up card after the ride'); ok(rode, 'no paddy-wagon ride');
     await bot.press('Enter'); bot.giveUp = false;
+    s = await bot.until(q => q.state === 'released' && q.stateT > 1.3, 20, 200); ok(s, 'no release card after the lock-up'); await bot.press('Enter'); // SET OFF FROM THE GATE
     await nextJob(bot, 'SETTING UP', 30); // the job starts over from the gate
     s = await bot.peek(); bot.log('after the bust: ' + s.obj + ' | ' + lastMsgs(s));
     ok(/1\/3/.test(s.obj), 'Warland was lost in the bust: ' + s.obj);
@@ -582,4 +584,5 @@ S['spawn-slots'] = {
   },
 };
 
+S.getCaught = getCaught; // (a helper for tests/clarity.cjs: not a scenario)
 module.exports = S;

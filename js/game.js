@@ -82,7 +82,7 @@
   Game.newRun = function (char) { VH.Missions.playNight(char, 1); };
   Game.startNight = function () {
     VH.Tackle.on = null; VH.Shops.chat = null; VH.Shops.resetNight(); VH.Escort.reset(); Game.sunscreen = false;
-    Game.hour = Game.char === 'roam' ? 19.2 : 19.5; Game.vehicles = []; Game.gateRides = null; Game.peds = []; Game.gulls = []; Game.cop = null; Game.watch = []; Game.meter = 0; Game.msgs = []; Game.callouts = { cur: null, queue: [] }; Game.forceGhost = false; Game.custody = []; VH.Police.reset(); VH.Lockup.gateOpen = VH.Lockup.gateWant = 0; VH.Lockup.ride = null;
+    Game.hour = Game.char === 'roam' ? 19.2 : 19.5; Game.vehicles = []; Game.gateRides = null; Game.peds = []; Game.gulls = []; Game.cop = null; Game.watch = []; Game.meter = 0; Game.msgs = []; Game.callouts = { cur: null, queue: [] }; Game.forceGhost = false; Game.custody = []; VH.Police.reset(); VH.Lockup.gateOpen = VH.Lockup.gateWant = 0; VH.Lockup.ride = null; VH.Lockup.guide = null;
     const P = Game.places;
     // special vehicles
     const tram = new VH.RailVehicle('tram', W.railRoutes.tram, 12); const train = new VH.RailVehicle('train', W.railRoutes.train, 60);
@@ -245,9 +245,11 @@
     Game.meter = 0; Game.heatCeil = Game.HEAT_START; Game.hour = Math.min(Game.hour + 0.25, Game.hour < 5 ? 5.2 : 99); if (Game.hour >= 24) Game.hour -= 24;
     VH.Lockup.releasePlayer(); VH.Police.reset(); VH.Police.graceT = VH.Police.GRACE;
     // the current job starts over from the gate
-    const M = VH.Missions; if (M.job && M.job.started) { M.job.cleanup && M.job.cleanup(); M.prepJob(); Game.pendingBrief = 1.2; Game.toast('LET OUT AT THE GATE. HAVE ANOTHER GO.', '#9be15d'); }
+    const M = VH.Missions, again = !!(M.job && M.job.started); if (again) { M.job.cleanup && M.job.cleanup(); M.prepJob(); Game.pendingBrief = 1.2; Game.toast('LET OUT AT THE GATE. HAVE ANOTHER GO.', '#9be15d'); }
     else Game.toast('LET OUT AT THE GATE. BEHAVE.', '#9be15d');
-    Game.state = 'play';
+    if (VH.Lockup.guide) VH.Lockup.guide.restarted = again;
+    // the release card first: where you are, what's next, the way back (UI.released), then SET OFF or RIDE BACK TO TOWN
+    Game.state = 'released'; Game.stateT = 0; VH.UI.endIdx = 0;
   };
   // the world keeps ticking while you ride in the back of the paddy wagon
   Game.updateRide = function (dt) {
@@ -727,6 +729,7 @@
     const ct = VH.Missions.chaseTarget && VH.Missions.chaseTarget(); if (ct && !ct.rail && !ct.removed) Game.drawDamageBar(ctx, ct, left, top, S);
     // your car (light blue) and the waypoint (white) when they're in view
     if (!Game.demo) {
+      VH.Lockup.drawGuide(ctx, left, top, S); // let out at the gate: the ride there ringed, with its key
       for (const m of Game.myMarkers()) { const sx = Math.round((m.x - left) * S), sy = Math.round((m.y - top) * S); if (sx < -30 || sy < -30 || sx > vw + 30 || sy > vh + 30) continue; const b = Math.abs(Math.sin(Game.t * 3)) * 3; ctx.fillStyle = '#120c24'; ctx.fillRect(sx - 3, sy - 19 - b, 7, 5); ctx.fillStyle = Game.MINE_COL; ctx.fillRect(sx - 2, sy - 18 - b, 5, 3); U.text(ctx, m.label, sx, sy - 29 - b, { align: 'center', color: Game.MINE_COL }); }
       const wp = Game.waypoint; if (wp) { const sx = (wp.x - left) * S, sy = (wp.y - top) * S; if (sx > -30 && sy > -30 && sx < vw + 30 && sy < vh + 30) { VH.UI.pin(ctx, sx, sy, 2); U.text(ctx, wp.label, sx, sy - 24, { align: 'center', color: '#fff' }); } }
     }

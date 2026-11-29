@@ -370,21 +370,22 @@
   const KIDS = ['TAYLA', 'BRAYDEN', 'MADDISON', 'KAI', 'JAYDEN', 'CHLOE'];
   J.catchDitchers = (n = 3) => ({
     title: 'DING DONG DITCHERS', from: 'SARGE', pay: 40,
-    brief: `PHONE'S RINGING OFF THE HOOK: KIDS RINGING DOORBELLS IN ENCOUNTER BAY. CATCH ${n} OF THEM ON FOOT. 1) GET OUT AND CHASE. 2) THE MEGAPHONE (H) FREEZES EVERY KID WITHIN 30M FOR 2.5 SECONDS; THE RING OVER THEM SHOWS THE TIME LEFT. 3) GET RIGHT UP CLOSE AND PRESS E TO CUFF. CORNER ONE IN A YARD AND THEY GIVE UP: E TO CUFF. RUN INTO ONE THAT ISN'T FROZEN AND IT'S A TACKLE: HOLD SPACE TO KEEP HOLD TILL THE CUFFS ARE ON.`,
+    brief: `PHONE'S RINGING OFF THE HOOK: KIDS RINGING DOORBELLS IN ENCOUNTER BAY. THE JOB: CUFF ALL ${n} DITCHERS (MARKED DITCHER 1 TO ${n}). THAT'S IT: ONCE ALL ${n} ARE CUFFED, IT'S DONE. YOU DON'T HAVE TO TAKE THEM IN (THE LOCK-UP IS A BONUS). YOU'VE GOT 10 MINUTES. 1) GET OUT AND CHASE ON FOOT. 2) THE MEGAPHONE (H) FREEZES EVERY KID WITHIN 30M FOR 2.5 SECONDS; THE RING OVER THEM SHOWS THE TIME LEFT. 3) GET RIGHT UP CLOSE AND PRESS E TO CUFF. CORNER ONE IN A YARD AND THEY GIVE UP: E TO CUFF. RUN INTO ONE THAT ISN'T FROZEN AND IT'S A TACKLE: HOLD SPACE TO KEEP HOLD TILL THE CUFFS ARE ON.`,
     help: [['H (MEGAPHONE)', 'FREEZES EVERY KID WITHIN 30M FOR 2.5 S; THE RING SHOWS THE TIME LEFT (IT SLOWS WHEN YOU\'RE CLOSE)'], ['E / ACT', 'NEXT TO A FROZEN OR CORNERED KID: CUFF THEM'], ['CORNER', 'BLOCK THE ONLY WAY OUT OF A YARD AND THEY GIVE UP'], ['RUN INTO ONE', 'A KID WHO ISN\'T FROZEN: A TACKLE. HOLD SPACE, KEEP THE MARK IN THE GREEN; ARROW THE WAY IT SAYS ON GRIP']],
     init() {
       this.kids = []; const doors = pickDoors(2900, 4300, 18, 450, 25).map(d => ({ d, at: d.slot }));
       for (let i = 0; i < n && doors.length; i++) {
         const route = doors.slice(i * 5, i * 5 + 6); const r = route.length >= 2 ? route : doors.slice(0, 6); const s = r[0].at;
-        const p = Spawn().ped('schoolie', s, { tag: 'ditcher' }); p.label = 'DITCHER ' + (i + 1) + ': ' + KIDS[i % KIDS.length]; p.route = r; p.ri = 1; p.speed = 1.6; p.runSpeed = 7.6; p.threat = pl();
+        const p = Spawn().ped('schoolie', s, { tag: 'ditcher' }); p.label = `DITCHER ${i + 1} OF ${n}: ${KIDS[i % KIDS.length]}`; p.route = r; p.ri = 1; p.speed = 1.6; p.runSpeed = 7.6; p.threat = pl();
         p.state = 'goto'; p.gx = r[1 % r.length].at.x; p.gy = r[1 % r.length].at.y; this.kids.push(p);
       }
-      this.done = 0; this.time = 300; M.cuffing = null;
+      this.done = 0; this.time = 600; M.cuffing = null;
     },
-    targets() { return this.kids.filter(k => !k.caught).map(k => ({ x: k.x, y: k.y, label: k.label + (Run.pinned(k) ? (k.cornered ? ' (CORNERED)' : ' (FROZEN)') : ''), r: 2, col: Run.pinned(k) ? '#9fd4ec' : undefined, noWorldLabel: Run.pinned(k) })); },
+    bonusDelivery: true, // cuffing is the job: their prisoners are only marked as a bonus (M.objective, M.targets)
+    targets() { return this.kids.filter(k => !k.caught).map(k => ({ x: k.x, y: k.y, label: k.label + (Run.pinned(k) ? (k.cornered ? ' (CORNERED)' : ' (FROZEN)') : ' · CUFF'), r: 2, col: Run.pinned(k) ? '#9fd4ec' : undefined, noWorldLabel: Run.pinned(k) })); },
     runners() { return this.kids; },
     cleanup() { for (const k of this.kids) { if (k.prisoner) continue; k.tag = null; k.threat = null; if (!k.caught) { k.state = 'walk'; k.ai = null; k.frozen = 0; } } M.cuffing = null; },
-    objective() { const pin = this.kids.find(k => !k.caught && Run.pinned(k)); return `DITCHERS: ${this.done} OF ${n}` + (pin ? (Run.canCuff(pin) ? ' · E TO CUFF' : ' · ONE IS PINNED: GET CLOSE') : ''); },
+    objective() { const pin = this.kids.find(k => !k.caught && Run.pinned(k)); return `CUFF THE ${n} DITCHERS · ${this.done} OF ${n}` + (pin ? (Run.canCuff(pin) ? ' · E TO CUFF' : ' · ONE IS PINNED: GET CLOSE') : ''); },
     update(dt) {
       this.time -= dt; if (this.time <= 0) return this.fail('THEY ALL GOT HOME TO MUM');
       for (const k of this.kids) {
@@ -404,6 +405,9 @@
     caught(k) {
       k.caught = true; k.cornered = false; sfx('clang', { pitch: 2.2, vol: 0.6 }); FX.text(k.x, k.y - 10, 'CLICK!', '#c9ccd8'); this.done++;
       k.say(U.pick(["WASN'T ME!", 'MY DAD KNOWS THE MAYOR!', 'FAIR COP.']), 3); FX.text(k.x, k.y - 7, 'NABBED +$10', '#ffd23a'); G().cash += 10; sfx('cash'); VH.Escort.add(k, 'A DING DONG DITCHER');
+      // say plainly how many are left, and that taking them in isn't part of the job (the escort's own toast suggests it)
+      const left = n - this.done; G().callout(left > 0 ? `CUFFED! ${left} TO GO` : `ALL ${n} CUFFED!`, '#9fd4ec');
+      if (left > 0) G().toast(`${left} MORE TO CUFF. NO NEED TO TAKE THEM IN: THE LOCK-UP IS JUST A BONUS`, '#9be15d');
     },
     on(ev) { if (ev === 'cuff' || ev === 'use') return Run.tryCuff(this.kids.filter(k => !k.caught)); return false; },
     prompt() { return Run.prompt(this.kids.filter(k => !k.caught)); },
@@ -414,7 +418,7 @@
     init() {
       const k = Spawn().pick('kerb', { near: { x: 4760, y: 2800 }, maxDist: 160, access: 'car', nearest: true, unoccupied: true }); if (!k) { this.v = null; this.broken = true; return; }
       const v = Spawn().vehicle('hatch', k, { colour: '#d6302a' }); Spawn().drive(v, k); v.ai.mode = 'hoon'; v.mission = true; v.hoon = true;
-      this.v = v; this.stage = 0; this.time = 360; this.caughtT = 0; this.delivered = false; this.runner = null;
+      this.v = v; this.stage = 0; this.time = 600; this.caughtT = 0; this.delivered = false; this.runner = null;
     },
     chase() { return this.stage === 0 && this.v && this.v.ai && this.v.ai.flee ? this.v : null; },
     targets() { if (this.stage === 0) { const t = this.runner || this.v; return [{ x: t.x, y: t.y, label: 'HOON', r: 4 }]; } return []; }, // then the prisoner and the desks are marked by the escort
@@ -676,7 +680,7 @@
   // ---------- restarts (pause menu): safe from any state: in a vehicle, mid-chase, mid-struggle, aboard a runaway ----------
   M.settle = function () {
     const g = G(), p = pl(); if (VH.Escort.paddy && VH.Escort.paddy.v) VH.Escort.paddy.v.removed = true; VH.Escort.paddy = null;
-    VH.Tackle.on = null; VH.Street.grab = null; VH.Shops.chat = null; M.cuffing = null; VH.Lockup.ride = null; VH.RB && VH.RB.settle(); // (Round B hook: mini-games, races, boarding, tube planting)
+    VH.Tackle.on = null; VH.Street.grab = null; VH.Shops.chat = null; M.cuffing = null; VH.Lockup.ride = null; VH.Lockup.guide = null; VH.RB && VH.RB.settle(); // (Round B hook: mini-games, races, boarding, tube planting)
     p.aboard = null; p.rollT = 0; p.dizzyT = 0; p.stunT = 0; p.breath = 1; p.inShop = null; p.hidden = false;
     if (p.vehicle) { const v = p.vehicle; v.driver = null; v.throttle = v.brake = v.steer = 0; v.handbrake = 1; v.siren = false; if (v.rail) { v.v = 0; } v.vx = v.vy = 0; p.vehicle = null; p.onFoot = true; }
     VH.Police.reset(); g.meter = 0; g.heatCeil = 0; g.watch.forEach(v => { v.removed = true; }); g.watch = []; g.pendingBrief = 0;
@@ -744,12 +748,15 @@
   M.targets = function () {
     const t = (M.job && M.job.started ? M.job.targets() : []).concat(VH.Acts.targets(), VH.RB ? VH.RB.targets() : []); // Round B hook
     // Kev with someone in the back: the lock-up is always marked
-    for (const x of VH.Escort.targets()) t.push(x); // prisoners, and the desks while one is on the way
+    const bonus = M.bonusOnly(); // (a job that only needs them cuffed: say so on their markers)
+    for (const x of VH.Escort.targets()) t.push(bonus && x.prisoner ? { ...x, label: x.label + ' (OPTIONAL)' } : x); // prisoners, and the desks while one is on the way
     const mr = G().markRespray; if (mr) t.push({ x: mr.x, y: mr.y, label: 'RESPRAY', r: 6 });
     return t;
   };
+  // every prisoner about belongs to a job that's done with them once they're cuffed (the ding dong ditchers)
+  M.bonusOnly = () => { const j = M.job; return !!(j && j.started && j.bonusDelivery && VH.Escort.list.length && VH.Escort.list.every(q => q.prisoner && q.prisoner.job === j)); };
   M.chaseTarget = () => (M.job && M.job.started && M.job.chase ? M.job.chase() : M.job && M.job.started && M.job.t && M.job.t.missionDrive ? M.job.t : null);
-  M.objective = () => { if (G().char === 'roam') return 'FREE ROAM: T CHANGES THE TIME OF DAY'; if (M.job && M.job.stalled) return "THIS JOB CAN'T BE FINISHED: PAUSE (ESC) FOR RESTART JOB OR RESTART NIGHT"; const jo = M.job && M.job.started ? M.job.objective() : ''; const eo = VH.Escort.objective(); return eo && jo && !jo.includes(eo) ? jo + '\n' + eo : jo || eo; };
+  M.objective = () => { if (G().char === 'roam') return 'FREE ROAM: T CHANGES THE TIME OF DAY'; if (M.job && M.job.stalled) return "THIS JOB CAN'T BE FINISHED: PAUSE (ESC) FOR RESTART JOB OR RESTART NIGHT"; const jo = M.job && M.job.started ? M.job.objective() : ''; let eo = VH.Escort.objective(); if (eo && M.bonusOnly()) eo = 'OPTIONAL BONUS: ' + eo; return eo && jo && !jo.includes(eo) ? jo + '\n' + eo : jo || eo; };
   // the job clock: a countdown for timed jobs (a number that only goes down), nothing at all for the rest
   M.timer = () => { const j = M.job; if (!j || !j.started || j.timed === false) return null; const t = j.time; return typeof t === 'number' && isFinite(t) ? Math.max(0, t) : null; };
 

@@ -148,7 +148,7 @@
     // one was drawn is just a finger, so it pans, pinches or taps that screen instead of pressing MAP or PAUSE
     if (st !== 'play' && st !== 'chat') { if (I.buttons.length) I.setButtons([]); I.stickZone = 0; }
     if (st !== frame.st) { frame.st = st; frame.since = now; worldStale = true; } // (a new screen: the world under it as it is now)
-    const stuck = !['play', 'title', 'select', 'week', 'pause', 'loading', 'map', 'help', 'credits', 'settings', 'deadEnd'].includes(st) && now - frame.since > 20000;
+    const stuck = !['play', 'title', 'select', 'week', 'pause', 'loading', 'map', 'help', 'credits', 'settings', 'deadEnd', 'released'].includes(st) && now - frame.since > 20000;
     try {
       if (st !== 'map' && UI._sel && UI._sel.style.display !== 'none') UI.hideSearch();
       if (st === 'loading') { UI.loading(bctx, ts, loadP, loadMsg); }
@@ -187,6 +187,7 @@
         else if (st === 'ride') UI.ride(bctx, ts);
         else if (st === 'chat') { UI.hud(bctx, ts); VH.Shops.drawChat(bctx, ts); }
         else if (st === 'lockedUp') UI.lockedUp(bctx, ts);
+        else if (st === 'released') UI.released(bctx, ts);
         else if (st === 'nightEnd') UI.nightEnd(bctx, ts);
         else if (st === 'sunrise') UI.sunrise(bctx, ts);
         else if (st === 'win') UI.win(bctx, ts);

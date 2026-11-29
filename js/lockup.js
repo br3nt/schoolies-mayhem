@@ -6,7 +6,7 @@
   const U = VH.U, W = VH.World, SP = VH.Sprites, FX = VH.FX;
   const sfx = (n, o) => window.SFX && SFX.play(n, o);
   const G = () => VH.Game;
-  const LK = VH.Lockup = { NAME: 'THE BIG HOUSE ON THE HILL', SHORT: 'LOCK-UP', b: null, gateOpen: 0, gateWant: 0, ride: null };
+  const LK = VH.Lockup = { NAME: 'THE BIG HOUSE ON THE HILL', SHORT: 'LOCK-UP', b: null, gateOpen: 0, gateWant: 0, ride: null, guide: null };
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
   LK.init = function () {
@@ -165,8 +165,72 @@
       }
       g.toast("YOUR BIKE'S BY THE GATE (AND THERE'S AN OLD HATCHBACK). NOBODY'S WATCHING FOR A BIT.", '#7fd4ff');
     }
+    // the way back: the ride you're let out with (your own gopher, towed up, or the bike by the gate), and the guide
+    const ride = r && r.owned && !r.owned.removed && !r.owned.sinking ? r.owned : (g.gateRides || []).find(v => !v.removed && v.def.bike) || null;
+    LK.guide = { origin: { x: rp.x, y: rp.y }, t: 0, ride, goal: null, route: null, routeT: 0 };
   };
   LK.releasePt = () => LK.release || LK.gate;
+
+  // ---------- let out: where you are, what's next, and the way back ----------
+  // The release card (ui.js UI.released) says it; then, until you're well on your way, a big arrow round you and a
+  // route on the minimap point at the job's nearest target (or down the hill to town when there's no job yet), and the
+  // ride by the gate is ringed with its key. RIDE BACK TO TOWN skips the trip: you and the ride on a town kerb slot.
+  LK.townPt = () => G().places.fishShop; // Ocean Street, by the foreshore: the middle of town
+  const rideName = v => !v ? '' : v.def.gopher ? 'GOPHER' : v.def.bike ? 'BIKE' : (v.def.name || 'CAR').toUpperCase();
+  LK.releaseInfo = function () {
+    const g = G(), M = VH.Missions, j = M.job, gd = LK.guide || {}; const ride = gd.ride && !gd.ride.removed ? gd.ride : null;
+    const next = g.char === 'roam' || !j ? (g.char === 'roam' ? 'FREE ROAM: NO JOB ON. GO WHERE YOU LIKE.' : 'NO MORE JOBS TONIGHT.')
+      : `NEXT: ${j.title}` + (gd.restarted ? ' (IT STARTS AGAIN)' : '') + (j.from ? ` · FROM ${j.from}` : '');
+    return { where: `YOU'RE AT THE GATE OF ${LK.NAME}, ABOVE TOWN.`, next, back: (ride ? `YOUR ${rideName(ride)}'S AT THE GATE · ` : '') + 'TOWN IS DOWN THE HILL', ride };
+  };
+  // where the guide points: the job's nearest target once it's on, else town (nothing once you're in town with no job)
+  LK.guideGoal = function () {
+    const gd = LK.guide; if (!gd) return null; const g = G(), pl = g.player, M = VH.Missions;
+    const ts = M.job && M.job.started ? M.targets().filter(t => !t.small) : [];
+    if (ts.length) { const t = ts.reduce((b, q) => dist(q, pl) < dist(b, pl) ? q : b); return { x: t.x, y: t.y, label: t.label || 'THE JOB' }; }
+    if (gd.inTown) return null;
+    const tp = LK.townPt(); return { x: tp.x, y: tp.y, label: 'TOWN: DOWN THE HILL', town: true };
+  };
+  LK.updateGuide = function (dt) {
+    const gd = LK.guide; if (!gd) return; const pl = G().player; gd.t += dt;
+    const goal = gd.goal = LK.guideGoal(); const M = VH.Missions;
+    if (!goal && M.job && !M.job.started && gd.t < 300) return; // the job's brief hasn't come up yet: wait for its targets
+    // done: there, well on the way (the job's own arrows carry on), or a long while later
+    if (!goal || gd.t > 300 || dist(pl, goal) < (goal.town ? 120 : 25) || (!goal.town && dist(pl, gd.origin) > 700)) { LK.guide = null; return; }
+    // the road route, again only once you or the goal have moved a bit (none found: an empty one, tried again later)
+    gd.routeT -= dt; const moved = !gd.routeAt || Math.hypot(pl.x - gd.routeAt.x, pl.y - gd.routeAt.y) > 15 || Math.hypot(goal.x - gd.routeAt.gx, goal.y - gd.routeAt.gy) > 15;
+    if (gd.routeT <= 0 && moved) { gd.routeT = 1.5; gd.route = VH.AI.route(pl.x, pl.y, goal.x, goal.y) || []; gd.routeAt = { x: pl.x, y: pl.y, gx: goal.x, gy: goal.y }; }
+  };
+  // RIDE BACK TO TOWN: you and your ride, on the nearest free kerb slot to the middle of town
+  LK.rideToTown = function () {
+    const g = G(), pl = g.player, gd = LK.guide || {};
+    const k = VH.Spawn.pick('kerb', { near: LK.townPt(), maxDist: 220, access: 'car', nearest: true, unoccupied: true, optional: true });
+    if (!k) { g.toast("NO ROOM TO DROP YOU IN TOWN. YOUR BIKE'S BY THE GATE", '#ff9a30'); return false; }
+    let v = gd.ride && !gd.ride.removed && !gd.ride.sinking ? gd.ride : null;
+    if (v && !v.gateRide) { v.x = k.x; v.y = k.y; v.ang = k.a; v.vx = v.vy = 0; } // your own gopher comes down with you, onto the slot
+    else { // the gate bike: a bike on the town slot instead
+      if (v) v.removed = true; g.gateRides = (g.gateRides || []).filter(q => q !== v);
+      v = VH.Spawn.vehicle(v ? v.type : 'cruiser', k, { parked: true }); v.gateRide = true; g.gateRides.push(v);
+    }
+    g.enter(v, true); pl.x = v.x; pl.y = v.y; pl.ang = v.ang; pl.vx = pl.vy = 0;
+    g.cam.x = pl.x; g.cam.y = pl.y; VH.MapRender.prefetch(pl.x, pl.y, 110);
+    LK.guide = { origin: { x: k.x, y: k.y }, t: 0, ride: null, inTown: true, goal: null, route: null, routeT: 0 };
+    const st = W.streetName(k.x, k.y); g.toast('BACK IN TOWN' + (st ? ' ON ' + st.toUpperCase() : '') + ', ON YOUR ' + rideName(v), '#9be15d');
+    return true;
+  };
+  // the ride by the gate: a pulsing ring and its key, while you're on foot and near it (tests read LK.lastBikeHint)
+  LK.drawGuide = function (ctx, left, top, S) {
+    LK.lastBikeHint = null; const g = G(), pl = g.player, gd = LK.guide, v = gd && gd.ride;
+    if (!v || v.removed || v.sinking || !pl.onFoot || pl.hidden || g.state !== 'play' || dist(v, pl) > 160) return;
+    const sx = Math.round((v.x - left) * S), sy = Math.round((v.y - top) * S); if (sx < -40 || sy < -40 || sx > ctx.canvas.width + 40 || sy > ctx.canvas.height + 40) return;
+    const r = 11 + Math.sin(g.t * 5) * 2; ctx.lineWidth = 2; ctx.strokeStyle = '#120c24'; ctx.beginPath(); ctx.ellipse(sx, sy, r + 1, (r + 1) * 0.8, 0, 0, U.TAU); ctx.stroke();
+    ctx.strokeStyle = g.MINE_COL; ctx.beginPath(); ctx.ellipse(sx, sy, r, r * 0.8, 0, 0, U.TAU); ctx.stroke(); ctx.lineWidth = 1;
+    const text = (VH.Input.touchMode ? 'GET ON' : 'E') + ' · YOUR ' + rideName(v);
+    const tw = U.textWidth(text, 1), ty = sy + Math.round(r) + 4, lx = Math.round(U.clamp(sx, tw / 2 + 4, ctx.canvas.width - tw / 2 - 4)); // under the ring (the usual "E · hop on" floats above)
+    ctx.fillStyle = 'rgba(18,12,36,0.85)'; ctx.fillRect(lx - tw / 2 - 3, ty - 3, tw + 6, 13); ctx.fillStyle = g.MINE_COL; ctx.fillRect(lx - tw / 2 - 3, ty - 3, tw + 6, 1);
+    U.text(ctx, text, lx, ty, { align: 'center', color: '#fff' });
+    LK.lastBikeHint = { x: v.x, y: v.y, text };
+  };
 
   // ---------- Kev: custody and deliveries ----------
   LK.capacity = v => !v ? 0 : v.type === 'paddy' ? 6 : v.type === 'police' ? 2 : 0;
@@ -182,7 +246,8 @@
   };
   LK.update = function (dt) {
     LK.gateOpen += U.clamp(LK.gateWant - LK.gateOpen, -dt * 0.8, dt * 0.8);
-    const g = G(), pl = g.player; if (g.char !== 'cop') return;
+    const g = G(), pl = g.player; if (g.state === 'play') LK.updateGuide(dt);
+    if (g.char !== 'cop') return;
     if (VH.Escort.list.some(q => dist(q, LK.door) < 40) || (pl.vehicle && dist(pl, LK.gate) < 30 && VH.Escort.list.length)) LK.gateWant = 1; // the gate opens for a prisoner
     if (!g.custody || !g.custody.length) return;
     const v = pl.vehicle; if (!v || !LK.capacity(v)) return;

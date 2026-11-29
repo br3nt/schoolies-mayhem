@@ -126,7 +126,7 @@ class Bot {
   // dismiss a job brief or a card like a player (Enter)
   async handleCards(s) {
     if (s.state === 'brief' && s.stateT > 1) { await this.press('Enter'); this.log('brief: Enter'); return true; }
-    if ((s.state === 'lockedUp' || s.state === 'nightEnd' || s.state === 'sunrise') && s.stateT > 1.3) { await this.press('Enter'); this.log(s.state + ': Enter'); return true; }
+    if ((s.state === 'lockedUp' || s.state === 'released' || s.state === 'nightEnd' || s.state === 'sunrise') && s.stateT > 1.3) { await this.press('Enter'); this.log(s.state + ': Enter'); return true; }
     if (s.state === 'ride') { await this.press('Enter'); return true; }
     return false;
   }

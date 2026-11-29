@@ -245,7 +245,7 @@ async function playNight(char, night, opts = {}) {
     if (s.st === 'nightEnd' || s.st === 'win' || (opts.job != null && (s.st === 'week' || s.msgs.some(m => /JOB REPLAYED/.test(m))))) { if (job) finish(true, s); done = true; job = null; break; }
     lastT = s.t || lastT; // job time limits are in game seconds: a slow machine runs the game slower, not the bot faster
     if (s.st === 'sunrise' || (lastT - jobT0) * 1000 > limit || Date.now() - jobStart > limit * 4 || s.fails - fails0 >= 3 || s.st === 'deadEnd') { finish(false, s, s.st === 'sunrise' ? 'sunrise' : s.st === 'deadEnd' ? 'dead end' : s.fails - fails0 >= 3 ? 'failed 3 times' : 'too slow'); job = null; break; }
-    if (['brief', 'chat', 'lockedUp', 'ride'].includes(s.st)) { await bot.keys(new Set()); await page.keyboard.press('Enter'); await sleep(350); continue; }
+    if (['brief', 'chat', 'lockedUp', 'released', 'ride'].includes(s.st)) { await bot.keys(new Set()); await page.keyboard.press('Enter'); await sleep(350); continue; }
     if (s.st === 'pause') { await page.keyboard.press('Escape'); await sleep(200); continue; }
     if (s.st !== 'play') { await sleep(TICK); continue; }
     if (s.tackle) { // the struggle: keep the mark in the zone; press the way SLIP says
@@ -350,7 +350,7 @@ SCEN['release-bike'] = async (page, bot) => {
   let s, t0 = Date.now(), out = false;
   while (Date.now() - t0 < 120000) {
     s = await bot.peek(); if (s.tackle) { await bot.keys(new Set()); await sleep(TICK); continue; } // lose the struggle on purpose
-    if (['brief', 'chat', 'lockedUp', 'ride'].includes(s.st)) { await bot.keys(new Set()); await page.keyboard.press('Enter'); await sleep(400); continue; }
+    if (['brief', 'chat', 'lockedUp', 'released', 'ride'].includes(s.st)) { await bot.keys(new Set()); await page.keyboard.press('Enter'); await sleep(400); continue; }
     if (s.st === 'play' && s.mine.some(m => m.label === 'YOUR BIKE')) { out = true; break; }
     await sleep(TICK);
   }

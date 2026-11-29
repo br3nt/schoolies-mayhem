@@ -254,6 +254,22 @@ const CHECKS = {
       } finally { await s.close(); }
     }
   },
+  // the off-screen arrows' labels ("MRS PEMBERTON · 240M") never sit on top of each other, even on a phone on its side
+  // with five gophers about (Kev's GOPHER PATROL): sampled over a few seconds of play
+  async 'arrow-labels'(ph) {
+    const T = ph.id + ' arrow labels'; const s = await play(ph, 'cop'); await sleep(600);
+    try {
+      for (let i = 0; i < 6 && (await s.state()) === 'brief'; i++) { await s.tap(s.vp.width / 2, s.vp.height / 2, 900); }
+      const bad = []; let seen = 0;
+      for (let f = 0; f < 24; f++) {
+        await sleep(250); const L = await s.layout(); if (!L || L.state !== 'play') continue;
+        const labs = L.text.filter(t => / · [\d.]+K?M$/.test(t.s)); seen = Math.max(seen, labs.length);
+        for (let i = 0; i < labs.length; i++) for (let j = i + 1; j < labs.length; j++) if (overlap(labs[i], labs[j], 1)) bad.push(`"${labs[i].s}" over "${labs[j].s}"`);
+      }
+      await s.shot('arrow-labels');
+      check(`${T}: off-screen arrow labels never overlap (up to ${seen} at once)`, seen >= 1 && !bad.length, seen < 1 ? 'no labels seen' : [...new Set(bad)].slice(0, 3).join('; '));
+    } finally { await s.close(); }
+  },
   // help on a touch device names the touch buttons, not keys or "thumb"
   // full-screen backdrops (the title's gradient, the pause dim, the map) reach the screen edges, even where the HUD is
   // inset (a notch, or the margin a framed build keeps): the band outside the inset is as dim as just inside it

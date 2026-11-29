@@ -60,7 +60,7 @@
     heli: { title: 'HELICOPTER', get rows() { return [...(I.touchMode ? [['DRAG', 'FLY: DRAG ON THE LEFT HALF; THE CHOPPER TURNS AND FLIES TOWARD YOUR FINGER']] : [['W / S', 'FLY FORWARD / BACK'], ['A D / LEFT RIGHT', 'TURN']]), ...this.rest]; }, rest: [[K('SHIFT', 'UP'), 'CLIMB'], [K('SPACE', 'DOWN'), 'DESCEND AND LAND (HELIPADS ARE GENTLEST)'], [K('E', 'ACT'), 'GET OUT (ONCE LANDED)']] },
     kev: { title: 'CONSTABLE KEV', rows: [[K('H', 'SIREN'), 'SIREN (IN A POLICE CAR, OR ANY CAR WITH THE ROOF LIGHT)'], [K('H', 'MEGA'), 'ON FOOT: MEGAPHONE, RUNNERS WITHIN 30M FREEZE FOR 2.5 S; NEAR A GOPHER, CALL IT OVER'], [K('E', 'ACT'), 'NEXT TO A FROZEN OR CORNERED RUNNER: CUFF THEM'], [K('E', 'ACT'), 'A CUFFED PRISONER: GRAB; THEN BESIDE YOUR CAR, ANY SIDE: PUT IN CAR'], ['TACKLE', K('RUN INTO A RUNNER: A TACKLE, THEN HOLD SPACE TO KEEP HOLD', 'RUN INTO A RUNNER: A TACKLE, THEN THE HOLD BUTTON TO KEEP HOLD')], [K('L', 'LIGHT / ...'), 'COMMANDEERED CAR: MAGNETIC FLASHING LIGHT ON THE ROOF'], [K('X', 'SPIKES / ...'), 'DROP A SPIKE STRIP BEHIND YOU'], [K('B', 'BACKUP / ...'), 'CALL BACKUP; NO WORKING COP CAR: A SPARE IS DROPPED OFF'], ['RAM', 'NUDGE A REAR CORNER TO SPIN THEM (PIT); CARS TAKE SEVERAL SOLID HITS']] },
     evade: { title: 'LOSING THE POLICE', rows: [['LEVELS', 'ONE CAR PER CURTAIN (FOUR AT MOST); A ROADBLOCK AT FOUR; THE CHOPPER ONLY AT FIVE, AFTER A LONG CHASE'], ['COOLING', 'THE LINE UNDER THE CURTAINS SAYS WHAT\'S COOLING THINGS RIGHT NOW; THE THIN BAR DRAINS AS IT DOES'], ['SIGHT', 'BREAK LINE OF SIGHT AND STAY OUT OF VIEW TILL THE HEAT COOLS'], ['HIDE', 'BUSHES, CAR PARKS, THE GOLF COURSE, THE CAR WASH, UNDER THE JETTY (GOSSIP COOLS FASTER)'], ['SWAP', 'CHANGE CARS (OR GET OUT) WHERE THEY CAN\'T SEE YOU'], ['RESPRAY', 'RESPRAY SHOPS (SPRAY-CAN ICON ON THE MAP, $25) WIPE YOUR CAR\'S DESCRIPTION'], ['CLOTHES', 'A NEW SHIRT, HAT OR SUNNIES OUT OF SIGHT (CLOTHES SHOP, OP SHOP) DOES THE SAME FOR YOU'], ['ROADBLOCK', 'THERE\'S ALWAYS A GAP, OR THE FOOTPATH'], ['OFFICERS', 'DRIVE OFF, SHOVE THROUGH (THEY JUMP OUT OF THE WAY) OR OUTRUN THEM. IF THEY CATCH YOU, THEY TACKLE AND CUFF'], ['LOCK-UP', 'LET OUT AT THE GATE: THE GOSSIP IS WIPED, NOBODY WATCHES THE GATE FOR A WHILE, AND YOUR BIKE\'S THERE'], ['MERV', 'ON THE GOPHER: ONE CAR TAILS YOU WITH A MEGAPHONE LECTURE; STOP AND THEY BOOK YOU']] },
-    any: { title: 'ANY TIME', get rows() { return [...(I.touchMode ? [['ACT', 'THE BIG BUTTON DOES THE MOST USEFUL THING RIGHT NOW AND SAYS WHAT: GET IN, KICK, CUFF, CHAT...'], ['...', 'THE OTHER ACTIONS THAT APPLY (UP TO TWO MORE SIT BESIDE ACT)']] : []), ...this.rest]; }, rest: [['CLOCK', 'THE TIME OF NIGHT (BY THE MOON) RUNS FAST: ONE GAME MINUTE A SECOND. FINISH BEFORE SUNRISE. TIMED JOBS HAVE THEIR OWN BOXED TIME LEFT'], [K('WHEEL / + -', 'PINCH'), K('ZOOM IN AND OUT (0 RESETS)', 'ZOOM IN AND OUT')], [K('M / TAB', 'MAP (TOP)'), 'MAP'], [K('J', '! (TOP)'), 'CURRENT JOB BRIEF'], [K('?', '? (TOP)'), 'THIS HELP'], [K('P / ESC', 'II (TOP)'), 'PAUSE'], [K('N', 'SETTINGS'), 'MUTE'], ['SETTINGS', 'GRAPHICS, FRAME RATE, BATTERY SAVER, SOUND AND MUSIC: ON THE TITLE AND PAUSE MENUS']] },
+    any: { title: 'ANY TIME', get rows() { return [...(I.touchMode ? [['ACT', 'THE BIG BUTTON DOES THE MOST USEFUL THING RIGHT NOW AND SAYS WHAT: GET IN, KICK, CUFF, CHAT...'], ['...', 'THE OTHER ACTIONS THAT APPLY (UP TO TWO MORE SIT BESIDE ACT)']] : []), ...this.rest]; }, rest: [['CLOCK', 'THE TIME OF NIGHT (BY THE MOON) RUNS FAST: ONE GAME MINUTE A SECOND. FINISH BEFORE SUNRISE. TIMED JOBS HAVE THEIR OWN BOXED TIME LEFT'], [K('WHEEL / + -', 'PINCH'), K('ZOOM IN AND OUT (0 RESETS)', 'ZOOM IN AND OUT')], [K('M / TAB', 'MAP (TOP)'), 'MAP'], [K('J', '! (TOP)'), 'CURRENT JOB BRIEF'], [K('?', '? (TOP)'), 'THIS HELP'], [K('P / ESC', 'II (TOP)'), 'PAUSE'], [K('N', 'SETTINGS'), 'MUTE'], ['SETTINGS', 'GRAPHICS, FRAME RATE, BATTERY SAVER, SOUND AND MUSIC: ON THE TITLE AND PAUSE MENUS'], ['LET OUT', "AFTER THE LOCK-UP: SET OFF FROM THE GATE (YOUR BIKE'S THERE, RINGED; THE BIG GREEN ARROW AND THE MINIMAP ROUTE SHOW THE WAY) OR RIDE BACK TO TOWN"]] },
   };
   CONTROLS.icons = { title: 'MAP ICONS', rows: [['YELLOW', 'JOB TARGETS (EACH WITH ITS OWN ARROW)'], ['LIGHT BLUE', 'YOUR LAST VEHICLE; KEV: THE COP CAR'], ['WHITE PIN', K('YOUR WAYPOINT (CLICK OR TAP THE MAP; FIND A STREET WITH ENTER)', 'YOUR WAYPOINT (TAP THE MAP; TAP THE SEARCH BOX TO FIND A STREET)')], ['ORANGE', 'KEV: A PRISONER'], ['SPRAY CAN', 'RESPRAY SHOP: $25 FOR A NEW COLOUR'], ['TYRE', 'TYRE PLACE: A FLAT FIXED FOR $10'], ['TEAL SQUARE', 'A SHOP YOU CAN WALK INTO'], ['M R G B T S H', 'MAYHEM MINUTE, RAMP, RACES, HELIPAD']] };
   UI.CONTROLS = CONTROLS;
@@ -280,6 +280,8 @@
     // (on a phone on its side, both stay left of the thumb buttons, like the objective)
     const colW = beside ? TL.left - 4 * ts : w, colX = colW / 2;
     if (prompt) { const pt = fit(prompt, colW - 2 * pad - 8 * ts, ts), pw2 = U.textWidth(pt, ts) + 2 * ip; panel(ctx, colX - pw2 / 2, aboveY - 15 * ts, pw2, 13 * ts, { fill: 'rgba(18,12,36,0.8)' }); T(ctx, pt, colX, aboveY - 12 * ts, { align: 'center', color: C.white, scale: ts }); hr.prompt = { x: colX - pw2 / 2, y: aboveY - 15 * ts, w: pw2, h: 13 * ts }; aboveY -= 17 * ts; }
+    // just let out of the lock-up: where the big arrow points, and how far (in the column, so it never meets a toast)
+    const gl = UI.guideLabel(); if (gl) { const gt = fit(gl, colW - 2 * pad - 8 * ts, ts), gw = U.textWidth(gt, ts) + 2 * ip; panel(ctx, colX - gw / 2, aboveY - 15 * ts, gw, 13 * ts, { fill: 'rgba(18,12,36,0.85)', edge: C.green }); T(ctx, gt, colX, aboveY - 12 * ts, { align: 'center', color: C.green, scale: ts }); aboveY -= 17 * ts; }
     UI.tipTop = aboveY; if (!(short && I.touchMode)) UI.hints(ctx, ts, aboveY, colX, colW);
     // off-screen target arrows: every target gets its own arrow, label and distance (nearest first); labels shuffle
     // along the edge so they never sit on top of each other
@@ -298,12 +300,27 @@
       const lw = U.textWidth(lab, ts); let lx = U.clamp(Math.round(ax - Math.cos(a) * 22 * ts), lw / 2 + 4 * ts, w - lw / 2 - 4 * ts), ly = U.clamp(Math.round(ay - Math.sin(a) * 14 * ts) - 3, mt, h - mb);
       const side = Math.abs(Math.cos(a)) * (w / 2) > Math.abs(Math.sin(a)) * (h / 2); // on the left or right edge: shuffle up and down
       const hit = (x, y) => placed.some(r => Math.abs(r.x - x) < (r.w + lw) / 2 + 4 * ts && Math.abs(r.y - y) < 14 * ts);
-      for (let i = 1, x0 = lx, y0 = ly; i < 12 && hit(lx, ly); i++) { const s = (i % 2 ? 1 : -1) * Math.ceil(i / 2); if (side) ly = U.clamp(y0 + s * 14 * ts, mt, h - mb); else lx = U.clamp(x0 + s * (lw + 8 * ts), lw / 2 + 4 * ts, w - lw / 2 - 4 * ts); }
-      if (TL && lx + lw / 2 + 3 * ts > TL.left && ly + 10 * ts > TL.top) { if (TL.top - 12 * ts >= mt) ly = TL.top - 12 * ts; else lx = Math.max(lw / 2 + 4 * ts, TL.left - lw / 2 - 4 * ts); } // not over the thumb buttons
+      const offThumbs = () => { if (TL && lx + lw / 2 + 3 * ts > TL.left && ly + 10 * ts > TL.top) { if (TL.top - 12 * ts >= mt) ly = Math.min(ly, TL.top - 12 * ts); else lx = Math.max(lw / 2 + 4 * ts, TL.left - lw / 2 - 4 * ts); } }; // not over the thumb buttons
+      offThumbs();
+      for (let i = 1, x0 = lx, y0 = ly; i < 12 && hit(lx, ly); i++) { const s = (i % 2 ? 1 : -1) * Math.ceil(i / 2); if (side) ly = U.clamp(y0 + s * 14 * ts, mt, h - mb); else lx = U.clamp(x0 + s * (lw + 8 * ts), lw / 2 + 4 * ts, w - lw / 2 - 4 * ts); offThumbs(); }
+      // still on top of one (a short, wide screen: the edge is full, or the thumb buttons pushed them together): stack
+      // them, a row at a time toward the middle of the screen
+      for (let i = 0, up = ly > (mt + h - mb) / 2 ? -1 : 1; i < 12 && hit(lx, ly); i++) { ly = U.clamp(ly + up * 14 * ts, mt, h - mb); offThumbs(); }
+      // no room left on that edge (a small phone): any free row nearer the arrow, else no label (the arrow stays;
+      // they go nearest first, so it's a far one that loses its label)
+      if (hit(lx, ly)) {
+        const x0 = lx, y0 = ly, xmin = lw / 2 + 4 * ts, xmax = w - lw / 2 - 4 * ts; let best = null, bd = 1e9;
+        for (let y = mt; y <= h - mb; y += 7 * ts) for (let x = xmin; x <= xmax + 0.5; x += Math.max(4 * ts, (xmax - xmin) / 12)) {
+          if (hit(x, y) || (TL && x + lw / 2 + 3 * ts > TL.left && y + 10 * ts > TL.top)) continue;
+          const d = Math.hypot(x - x0, y - y0); if (d < bd) { bd = d; best = [x, y]; }
+        }
+        if (!best) continue; [lx, ly] = best.map(Math.round);
+      }
       placed.push({ x: lx, y: ly, w: lw });
       panel(ctx, lx - lw / 2 - 3 * ts, ly - 3 * ts, lw + 6 * ts, 13 * ts, { fill: 'rgba(18,12,36,0.8)', edge: tg.col || C.edge });
       T(ctx, lab, lx, ly, { align: 'center', color: col, scale: ts });
     }
+    UI.guideArrow(ctx, ts, w, h);
     if (I.touchMode && g.helpOpen) { I.setButtons([]); I.stickZone = 0; } // the ? overlay takes the fingers: drag to scroll, tap to close
     else if (I.touchMode && !VH.Tackle.on) UI.touch(ctx, ts, TL); else if (!I.touchMode) I.setButtons([{ id: 'pause', x: w / 2 + tw / 2 + 40 * ts, y: pad, w: 0, h: 0 }]);
     VH.Street.drawFeed(ctx, ts);
@@ -311,6 +328,22 @@
     if (VH.Street.notoriety > 0 && g.char !== 'cop') for (let k = 0; k < VH.Street.notoriety; k++) { ctx.fillStyle = '#120c24'; ctx.fillRect(pad + 100 * ts + k * 4 * ts, pad + 20 * ts, 3 * ts + 1, 3 * ts + 1); ctx.fillStyle = '#5fb0ff'; ctx.fillRect(pad + 100 * ts + k * 4 * ts, pad + 20 * ts, 3 * ts, 3 * ts); }
     VH.Tackle.draw(ctx, ts);
     if (g.helpOpen) UI.helpOverlay(ctx, ts);
+  };
+  // just let out of the lock-up: a big arrow round you to the job's next target (or down the hill to town), with the
+  // name and distance under you, till you're well on your way (VH.Lockup.guide). Tests read UI.lastGuide.
+  UI.guideLabel = function () {
+    const g = G(), pl = g.player, gd = VH.Lockup.guide, goal = gd && gd.goal; if (!goal || VH.Tackle.on || pl.hidden) return '';
+    const dm = Math.round(Math.hypot(goal.x - pl.x, goal.y - pl.y)); return 'ARROW: ' + goal.label + ' · ' + (dm >= 1000 ? (dm / 1000).toFixed(1) + 'KM' : dm + 'M');
+  };
+  UI.guideArrow = function (ctx, ts, w, h) {
+    const g = G(), pl = g.player, vw = g.view, gd = VH.Lockup.guide, goal = gd && gd.goal; UI.lastGuide = null;
+    if (!goal || !vw || VH.Tackle.on || pl.hidden) return;
+    const kz = vw.k || 1, io = UI.inset || { l: 0, t: 0, scale: 1 }; const px = (pl.x - vw.left) * vw.S * kz - io.l / io.scale, py = (pl.y - vw.top) * vw.S * kz - io.t / io.scale;
+    const a = Math.atan2(goal.y - pl.y, goal.x - pl.x), R = 30 * ts + Math.sin(g.t * 4) * 2 * ts, ax = px + Math.cos(a) * R, ay = py + Math.sin(a) * R;
+    ctx.save(); ctx.translate(Math.round(ax), Math.round(ay)); ctx.rotate(a);
+    ctx.fillStyle = C.ink; ctx.beginPath(); ctx.moveTo(15 * ts, 0); ctx.lineTo(-8 * ts, -11 * ts); ctx.lineTo(-3 * ts, 0); ctx.lineTo(-8 * ts, 11 * ts); ctx.fill();
+    ctx.fillStyle = Math.floor(g.t * 3) % 2 ? C.green : '#d8ffb8'; ctx.beginPath(); ctx.moveTo(12 * ts, 0); ctx.lineTo(-6 * ts, -8 * ts); ctx.lineTo(-2 * ts, 0); ctx.lineTo(-6 * ts, 8 * ts); ctx.fill(); ctx.restore();
+    UI.lastGuide = { a, big: true, goal: { x: goal.x, y: goal.y }, label: goal.label };
   };
   UI.enterPrompt = function (v) {
     const g = G(); const k = I.touchMode ? 'GET IN' : 'E';
@@ -334,6 +367,14 @@
     for (const tg of M().targets()) { if (tg.small) continue; let [mx, my] = toM(tg.x, tg.y); mx = U.clamp(mx, x + 2, x + w - 3); my = U.clamp(my, y + 2, y + h - 3); ctx.fillStyle = Math.floor(g.t * 4) % 2 ? (tg.col || C.hi) : C.ink; ctx.fillRect(Math.round(mx) - 2, Math.round(my) - 2, 4, 4); ctx.fillStyle = tg.col || C.hi; ctx.fillRect(Math.round(mx) - 1, Math.round(my) - 1, 2, 2); }
     for (const m of g.myMarkers()) { const [mx, my] = toM(m.x, m.y); UI.carIcon(ctx, U.clamp(mx, x + 4, x + w - 5), U.clamp(my, y + 3, y + h - 4), 1); }
     if (g.waypoint) { const [mx, my] = toM(g.waypoint.x, g.waypoint.y); UI.pin(ctx, U.clamp(mx, x + 3, x + w - 4), U.clamp(my, y + 7, y + h - 2), 1); }
+    // let out of the lock-up: the way to go, by road, and a marker where it ends (town gets its own T)
+    const gd = VH.Lockup.guide; UI.lastRoute = 0;
+    if (gd && gd.goal && gd.route && gd.route.length) {
+      const pts = [toM(pl.x, pl.y), ...gd.route.map(q => toM(q[0], q[1]))];
+      for (const [lw, col] of [[3, C.ink], [1, C.green]]) { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); pts.forEach(([mx, my], i) => i ? ctx.lineTo(mx, my) : ctx.moveTo(mx, my)); ctx.stroke(); }
+      ctx.lineWidth = 1; UI.lastRoute = pts.length;
+      if (gd.goal.town) { let [mx, my] = toM(gd.goal.x, gd.goal.y); mx = Math.round(U.clamp(mx, x + 4, x + w - 5)); my = Math.round(U.clamp(my, y + 5, y + h - 5)); ctx.fillStyle = C.ink; ctx.fillRect(mx - 4, my - 5, 9, 10); ctx.fillStyle = C.green; ctx.fillRect(mx - 3, my - 4, 7, 8); U.text(ctx, 'T', mx - 2, my - 3, { color: C.ink, shadow: false }); }
+    }
     const PO = VH.Police, LK = VH.Lockup; const blink = Math.floor(g.t * 6) % 2;
     for (const r of VH.Shops.resprays) { const [mx, my] = toM(r.x, r.y); if (mx < x || my < y || mx > x + w || my > y + h) continue; (r.service === 'tyres' ? VH.Shops.drawTyre : VH.Shops.drawCan)(ctx, Math.round(mx), Math.round(my), 1); }
     for (const m of [...VH.Acts.markers(), ...(g.helipads || []).map(h => ({ x: h.x, y: h.y, letter: 'H', col: '#ffffff' }))]) { const [mx, my] = toM(m.x, m.y); if (mx < x || my < y || mx > x + w || my > y + h) continue; if (m.draw) { m.draw(ctx, Math.round(mx), Math.round(my), 1); continue; } /* Round B hook: icon markers */ ctx.fillStyle = 'rgba(18,12,36,0.8)'; ctx.fillRect(Math.round(mx) - 3, Math.round(my) - 4, 7, 9); U.text(ctx, m.letter, Math.round(mx) - 2, Math.round(my) - 3, { color: m.col, shadow: false }); }
@@ -1110,7 +1151,7 @@
     const w = ctx.canvas.width, h = ctx.canvas.height; backdrop(ctx, 'rgba(18,12,36,0.78)');
     const tsz = Math.max(ts * 2, Math.min(ts * 3, Math.floor((w - 10) / (title.length * 6))));
     T(ctx, title, w / 2, h * 0.16, { align: 'center', color: col, scale: tsz });
-    lines.forEach((l, i) => T(ctx, l, w / 2, h * 0.16 + 32 * ts + i * 11 * ts, { align: 'center', color: i === 0 ? C.white : C.dim, scale: ts }));
+    lines.forEach((l, i) => T(ctx, typeof l === 'string' ? l : l.s, w / 2, h * 0.16 + 32 * ts + i * 11 * ts, { align: 'center', color: typeof l !== 'string' ? l.col : i === 0 ? C.white : C.dim, scale: ts })); // (a line can be { s, col })
     if (foot && Math.floor(G().t * 2) % 2) T(ctx, foot, w / 2, h - 22 * ts, { align: 'center', color: C.pink, scale: ts });
     return h * 0.16 + 32 * ts + lines.length * 11 * ts;
   }
@@ -1129,6 +1170,20 @@
     const b = G().bustInfo || {}; const wrapN = Math.floor(ctx.canvas.width / (6 * ts)) - 4;
     card(ctx, ts, 'LOCKED UP', '#7fa6ff', ['A SHORT STAY AT ' + VH.Lockup.NAME + '.', '', ...U.wrap('THE SERGEANT: "' + b.line + '"', wrapN), '', `FINE: $${b.fine} (DONATED TO THE FOOTY CLUB)`, "YOU'RE LET OUT AT THE GATE. THE JOB STARTS OVER."], 'PRESS ENTER / TAP');
     if (G().stateT > 1 && (I.consume('confirm') || I.tap() || I.consume('pause'))) G().afterBust();
+  };
+  // let out at the gate: where you are, what's next, how to get back; then set off (the big arrow and the route on the
+  // minimap show the way, the bike is ringed) or skip the trip down the hill (RIDE BACK TO TOWN)
+  UI.released = function (ctx, ts) {
+    const g = G(), info = VH.Lockup.releaseInfo(); const wrapN = Math.floor(ctx.canvas.width / (6 * ts)) - 4;
+    const col = c => l => ({ s: l, col: c });
+    const lines = [...U.wrap(info.where, wrapN).map(col(C.white)), '', ...U.wrap(info.next, wrapN).map(col(C.hi)), ...U.wrap(info.back, wrapN).map(col('#7fd4ff')), '', ...U.wrap('SET OFF AND THE BIG ARROW POINTS THE WAY, OR GET A LIFT DOWN THE HILL.', wrapN).map(col(C.dim))];
+    const items = ['SET OFF FROM THE GATE', 'RIDE BACK TO TOWN'];
+    const y = card(ctx, ts, 'LET OUT', C.green, lines, '');
+    UI.releaseCard = { lines: lines.map(l => typeof l === 'string' ? l : l.s).filter(Boolean), items }; // (read by tests/clarity.cjs)
+    const back = I.consume('back') || I.consume('pause'); // Esc: just carry on from the gate
+    const pick = back && g.stateT > 1 ? 0 : endMenu(ctx, ts, items, y);
+    if (pick === 0) { sfx('click'); UI.endIdx = 0; g.state = 'play'; }
+    else if (pick === 1) { sfx('menu'); UI.endIdx = 0; VH.Lockup.rideToTown(); g.state = 'play'; }
   };
   // end-of-night cards: the record, then a choice (the next night, or back to the week)
   const recordLines = () => {
