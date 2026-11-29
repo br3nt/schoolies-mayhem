@@ -14,7 +14,7 @@
 // Prints one line per job (pass/fail, time) and exits non-zero if anything failed.
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+const { chromium, devices } = require('playwright');
 // Round B: Jaz's fireworks night is played by the sailing bot (roundb.cjs, bot.cjs, playwright-core), loaded only when asked for
 const RB = { NIGHTS: { schoolie: { 4: 4 } }, has: (c, n) => !!(RB.NIGHTS[c] || {})[n], count: c => Math.max(0, ...Object.keys(RB.NIGHTS[c] || {}).map(Number)), jobs: (c, n) => RB.NIGHTS[c][n], playNight: (...a) => require('./roundb.cjs').playNight(...a) };
 const BASE = process.env.BASE || 'http://localhost:4433/index.html';
@@ -110,7 +110,7 @@ class Bot {
 const T = {};
 const by = (s, re) => s.targets.filter(t => re.test(t.label));
 const nearest = (s, list) => list.slice().sort((a, b) => dist(a, s) - dist(b, s))[0];
-const jobTarget = s => nearest(s, s.targets.filter(t => !t.small && !/COVER|REAR DOOR|DESK|DOOR$|RESPRAY/.test(t.label))) || nearest(s, s.targets.filter(t => t.small));
+const jobTarget = s => nearest(s, s.targets.filter(t => !t.small && !/COVER|PUT IN CAR|DESK|DOOR$|RESPRAY/.test(t.label))) || nearest(s, s.targets.filter(t => t.small));
 async function act(bot, s) {
   const p = s.prompt;
   // presses straight off the prompt line
@@ -210,19 +210,19 @@ async function escortOr(bot, s, otherwise) {
   if (st === 'LOOSE!') { if (!s.onFoot) return getOut(bot, s); return bot.goTo(s, pris, { arrive: 1, sprintBeyond: 0 }); }
   if (st === 'CUFFED') { if (!s.onFoot) return getOut(bot, s); return bot.goTo(s, pris, { arrive: 1.2 }); }
   const desk = by(s, /^DESK$/)[0]; if (desk) return bot.goTo(s, desk, { arrive: 1.2 });
-  const doors = by(s, / DOOR$/).filter(t => t.label !== 'REAR DOOR'); const door = nearest(s, doors);
+  const doors = by(s, / DOOR$/); const door = nearest(s, doors);
   if (st === 'WITH YOU') {
-    const rd = by(s, /^REAR DOOR$/)[0];
+    const rd = by(s, /^PUT IN CAR$/)[0]; // the marked car: PUT IN CAR from any side within 4.5 m
     if (door && dist(s, door) < 70) { // walk them in: into the front door
       const inside = { x: door.x + (door.x - s.x) / (dist(s, door) || 1) * 2.5, y: door.y + (door.y - s.y) / (dist(s, door) || 1) * 2.5 };
       return bot.goTo(s, dist(s, door) < 4 ? inside : door, { arrive: 0.5, sprintBeyond: 99 });
     }
-    if (rd) return bot.goTo(s, rd, { arrive: 0.8, sprintBeyond: 99 });
+    if (rd) return bot.goTo(s, rd, { arrive: 3, sprintBeyond: 99 });
     return door ? bot.goTo(s, door, { arrive: 1, sprintBeyond: 99 }) : bot.keys(new Set());
   }
   // in the car: drive to the nearest desk's door, get out, then the rear door
   if (!s.onFoot) { if (door && dist(s, door) < 22) return getOut(bot, s); return door ? bot.goTo(s, door, { arrive: 12 }) : bot.keys(new Set()); }
-  const rd = by(s, /^REAR DOOR$/)[0]; if (rd && door && dist(s, door) < 40) return bot.goTo(s, rd, { arrive: 0.8 });
+  if (door && dist(s, door) < 40) return bot.goTo(s, pris, { arrive: 3 }); // up beside the car they're in: TAKE OUT
   const c = s.mine.find(m => /COP CAR|YOUR/.test(m.label)); return c ? board(bot, s, c) : bot.keys(new Set());
 }
 
@@ -482,9 +482,103 @@ SCEN['doughnut-sink'] = async (page, bot) => {
   const done = await playJob(page, bot, 330000); const s = await bot.peek();
   return { ok: done, note: `sank the car, then ${done ? 'finished the job' : 'did not finish: ' + s.obj}` };
 };
-const SCEN_URL = { 'kerb-walk': '?play=schoolie&hour=13', 'foot-search': '?play=schoolie&hour=22', 'flag-down': '?play=schoolie&hour=20', 'mayhem-ramp': '?play=roam&hour=21', 'release-bike': '?play=schoolie&job=1&hour=21', 'merv-gentle': '?play=grump&hour=21', 'ditch-careful': '?play=schoolie&job=1&hour=21', 'ditch-sloppy': '?play=schoolie&job=1&hour=21', resume: '?play=cop&hour=19.5', 'doughnut-sink': '?play=schoolie&night=2&hour=19.5', bail: '?play=cop&hour=21', swim: '?play=schoolie&hour=20', 'gopher-foot': '?play=cop&hour=21', restart: '?play=cop&hour=21' };
+// ---------- Kev's car stays where he leaves it, and a prisoner goes in from any side ----------
+// where the cop car is, from the light-blue COP CAR marker (marked PUT IN CAR instead while escorting), or the car he's in
+const copCar = async bot => { const s = await bot.peek(); const m = s.mine.find(q => q.label === 'COP CAR') || s.targets.find(q => q.label === 'PUT IN CAR'); return { s, c: m ? { x: m.x, y: m.y } : s.v && s.v.type === 'police' ? { x: s.v.x, y: s.v.y } : null }; };
+// watch the empty car for `secs` game seconds: it must come to rest within `settle` s, then stay put
+async function watchParked(bot, secs = 62, settle = 12) {
+  let { s, c } = await copCar(bot); if (!c) return { ok: false, note: 'no COP CAR marker' };
+  const t0 = s.t; let prev = c, prevT = s.t, rest = null, restT = null, drift = 0, top = 0;
+  while (s.t - t0 < secs + (restT || settle)) {
+    await sleep(250); ({ s, c } = await copCar(bot)); if (!c) return { ok: false, note: 'the COP CAR marker went away' };
+    const dt = s.t - prevT; const sp = dt > 0.05 ? Math.hypot(c.x - prev.x, c.y - prev.y) / dt : 0; if (dt > 0.05) { prev = c; prevT = s.t; } top = Math.max(top, sp);
+    if (!rest && dt > 0.05 && sp < 0.2 && s.t - t0 > 0.5) { rest = c; restT = s.t - t0; }
+    if (!rest && s.t - t0 > settle) return { ok: false, note: `still moving ${settle}s after Kev got out (${sp.toFixed(1)} m/s, ${Math.round(Math.hypot(c.x - s.x, c.y - s.y))} m from him)` };
+    if (rest) drift = Math.max(drift, Math.hypot(c.x - rest.x, c.y - rest.y));
+  }
+  return { ok: drift < 2.5, note: `at rest after ${restT.toFixed(1)}s, then moved ${drift.toFixed(1)} m in ${secs}s (top ${top.toFixed(1)} m/s)` };
+}
+// back into the cop car on foot: walk up and press E when the prompt offers it
+async function backIn(bot) {
+  for (let i = 0; i < 400; i++) { const { s, c } = await copCar(bot); if (!s.onFoot) return true; if (s.dizzy) { await bot.keys(new Set()); await sleep(TICK); continue; } if (/^E · YOUR POLICE CAR/.test(s.prompt)) { await bot.press('KeyE', 900); await sleep(300); continue; } await bot.goTo(s, c, { arrive: 1.5 }); await sleep(TICK); }
+  return false;
+}
+SCEN['kev-parked'] = async (page, bot) => {
+  const notes = []; let ok = true;
+  // E while it's still rolling slowly (under 3 m/s he steps out rather than diving), the keys still held
+  const slowThenOut = async keys => { let s; for (let i = 0; i < 200; i++) { s = await bot.peek(); if (s.v && s.v.speed < 2.6) break; await sleep(30); } const sp = s.v ? s.v.fwd : 0; for (const k of keys) await page.keyboard.down(k); await page.keyboard.press('KeyE'); await sleep(700); for (const k of keys) await page.keyboard.up(k); return sp; };
+  // 1) backing up, off the pedal, E as it rolls back
+  await page.keyboard.down('KeyS'); await sleep(700); await page.keyboard.up('KeyS'); let sp = await slowThenOut(['KeyS']);
+  let r = await watchParked(bot); notes.push(`out rolling back (${sp.toFixed(1)} m/s, S held): ${r.note}`); ok = ok && r.ok && sp < -0.3;
+  // 2) forward and turning, off the throttle, E as it rolls on with W and D still held
+  if (!(await backIn(bot))) return { ok: false, note: notes.join(' | ') + ' | could not get back in' };
+  await page.keyboard.down('KeyW'); await sleep(900); await page.keyboard.down('KeyD'); await sleep(300); await page.keyboard.up('KeyW'); await page.keyboard.up('KeyD'); sp = await slowThenOut(['KeyW', 'KeyD']);
+  r = await watchParked(bot); notes.push(`out rolling forward, turning (${sp.toFixed(1)} m/s, W+D held): ${r.note}`); ok = ok && r.ok && sp > 0.3;
+  // 3) full throttle and turning, E: a tuck and roll, the car rolls on, then stops and stays
+  if (!(await backIn(bot))) return { ok: false, note: notes.join(' | ') + ' | could not get back in' };
+  await page.keyboard.down('KeyW'); await sleep(1500); await page.keyboard.down('KeyD'); await sleep(500); let s = await bot.peek(); const fwd = s.v && s.v.speed; await page.keyboard.press('KeyE'); await sleep(600); await page.keyboard.up('KeyD'); await page.keyboard.up('KeyW');
+  r = await watchParked(bot); notes.push(`bailed out mid-throttle and turning (${fwd && fwd.toFixed(1)} m/s): ${r.note}`); ok = ok && r.ok && fwd > 5;
+  return { ok, note: notes.join(' | ') };
+};
+// the same by touch: the stick held (forward, then back), a second thumb on GET OUT, and the stick still held after
+SCEN['kev-parked-touch'] = async (page, bot) => {
+  const cdp = await page.context().newCDPSession(page); const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
+  const vp = page.viewportSize(); const notes = []; let ok = true;
+  const css = r => page.evaluate(r => { const c = document.getElementById('game'), b = c.getBoundingClientRect(), k = b.width / c.width, I = VH.Input; return { x: b.left + (r.x * I.scale + I.offX) * k, y: b.top + (r.y * I.scale + I.offY) * k, w: r.w * I.scale * k, h: r.h * I.scale * k }; }, r);
+  const outBy = async (back, label) => {
+    await page.touchscreen.tap(vp.width * 0.5, vp.height * 0.3); await sleep(400); // a finger on the screen: the phone's buttons
+    const s0 = await bot.peek(); if (!s0.v) return { ok: false, note: label + ': not in the car' };
+    const R = await page.evaluate(() => { const c = document.getElementById('game'); return VH.Input.stickR * VH.Input.scale * c.getBoundingClientRect().width / c.width; });
+    const a = s0.v.ang + (back ? Math.PI : 0.5); const x0 = vp.width * 0.25, y0 = vp.height * 0.62, sx = x0 + Math.cos(a) * R * 0.9, sy = y0 + Math.sin(a) * R * 0.9;
+    await touch('touchStart', [{ x: x0, y: y0, id: 1 }]); for (let i = 1; i <= 6; i++) { await touch('touchMove', [{ x: x0 + (sx - x0) * i / 6, y: y0 + (sy - y0) * i / 6, id: 1 }]); await sleep(30); }
+    await sleep(back ? 500 : 300); await touch('touchEnd', []); // thumb off the stick: it rolls
+    let s1; for (let i = 0; i < 600; i++) { s1 = await bot.peek(); if (s1.v && s1.v.speed < 2.6) break; await sleep(30); }
+    if (!s1.v || s1.v.speed >= 2.6) return { ok: false, note: `${label}: never slowed below 2.6 m/s after the thumb lifted (${s1.v && s1.v.speed.toFixed(1)} m/s; ` + JSON.stringify(await page.evaluate(() => ({ stick: VH.Input.stick.active, mag: VH.Input.stick.mag, ptrs: VH.Input.pointers.size, thr: VH.Game.player.vehicle && VH.Game.player.vehicle.throttle }))) + ')' };
+    const b = await page.evaluate(() => { const b = VH.Input.buttons.find(b => b.act); return b ? { ...b } : null; });
+    if (!b || b.label !== 'GET OUT') return { ok: false, note: `${label}: ACT said ${b && b.label}` };
+    const c = await css(b); await touch('touchStart', [{ x: sx, y: sy, id: 1 }, { x: c.x + c.w / 2, y: c.y + c.h / 2, id: 2 }]); await sleep(120); await touch('touchMove', [{ x: sx, y: sy, id: 1 }]); // the stick thumb back down and GET OUT together; the stick stays held
+    await sleep(1200); await touch('touchEnd', []);
+    const r = await watchParked(bot); return { ok: r.ok && !!s1.v && (back ? s1.v.fwd < -0.3 : s1.v.fwd > 0.3), note: `${label} (${s1.v ? s1.v.fwd.toFixed(1) : '?'} m/s): ${r.note}` };
+  };
+  let r = await outBy(true, 'GET OUT rolling back, stick held back'); notes.push(r.note); ok = ok && r.ok;
+  if (!(await backIn(bot))) return { ok: false, note: notes.join(' | ') + ' | could not get back in' };
+  r = await outBy(false, 'GET OUT rolling forward, stick held turning'); notes.push(r.note); ok = ok && r.ok;
+  return { ok, note: notes.join(' | ') };
+};
+// a cuffed prisoner (engine setup: one person cuffed 40 m from where Kev parks, the way a job leaves one), then by keys
+// alone: grab them, walk them back to the cop car (marked PUT IN CAR, with its arrow), and PUT IN CAR shows from 3.6 m
+// off any side of it; the phone's ACT button puts them in. The car stays where Kev left it meanwhile.
+SCEN['kev-put-in'] = async (page, bot) => {
+  let s = await bot.peek(); for (let i = 0; i < 20 && !s.onFoot; i++) { await getOut(bot, s); await sleep(300); s = await bot.peek(); }
+  await bot.keys(new Set()); await sleep(1500);
+  const pris = await page.evaluate(() => { const pl = VH.Game.player; for (let a = 0; a < 6.28; a += 0.4) { const p = VH.Escort.spawn('A TEST PRISONER', pl.x + Math.cos(a) * 40, pl.y + Math.sin(a) * 40); if (p && Math.hypot(p.x - pl.x, p.y - pl.y) > 25) return { x: p.x, y: p.y }; if (p) { VH.Escort.list = VH.Escort.list.filter(q => q !== p); VH.Game.peds = VH.Game.peds.filter(q => q !== p); } } return null; });
+  if (!pris) return { ok: false, note: 'nowhere to put a prisoner' };
+  const parked = (await copCar(bot)).c;
+  for (let i = 0; i < 300; i++) { s = await bot.peek(); const p = s.targets.find(t => / · (CUFFED|WITH YOU)$/.test(t.label)); if (!p || / · WITH YOU$/.test(p.label)) break; if (/^E · GRAB/.test(s.prompt)) { await bot.press('KeyE', 700); continue; } await bot.goTo(s, p, { arrive: 1, sprintBeyond: 99 }); await sleep(TICK); }
+  s = await bot.peek(); if (!s.targets.some(t => / · WITH YOU$/.test(t.label))) return { ok: false, note: 'could not grab the prisoner: ' + s.prompt };
+  const marked = s.targets.find(t => t.label === 'PUT IN CAR'); const car0 = (await copCar(bot)).c; if (!car0) return { ok: false, note: `no cop car marker (${s.onFoot ? 'on foot' : 'in a ' + s.v.type}; markers ${s.mine.map(m => m.label).join(', ') || 'none'})` }; const far = Math.round(dist(s, car0));
+  // three sides, 3.6 m off the body, in order round the car (skipping any inside a wall or a building); the right-hand side is
+  // where the old rear-door spot was, and walking all four fills the prisoner's RESTLESS meter
+  const sides = await page.evaluate(() => { const v = VH.Police.kevCar(), a = v.ang, L = v.def.L / 2 + 3.6, Wd = v.def.W / 2 + 3.6; return [['FRONT', a, L], ['LEFT', a - Math.PI / 2, Wd], ['BACK', a + Math.PI, L], ['RIGHT', a + Math.PI / 2, Wd]].filter(q => q[0] !== 'RIGHT').map(([n, b, r]) => ({ n, x: v.x + Math.cos(b) * r, y: v.y + Math.sin(b) * r })).filter(p => VH.Nav.walkable(p.x, p.y) && !VH.Nav.crossesWall(v.x, v.y, p.x, p.y)); });
+  const seen = {}; let near = null;
+  for (const side of sides) {
+    let got = false; for (let i = 0; i < 400 && !got; i++) { s = await bot.peek(); if (!s.targets.some(t => / · WITH YOU$/.test(t.label))) return { ok: false, note: `lost the prisoner on the way to the ${side.n} side: ${s.obj} | ${s.msgs.join(' / ')} | sides so far ${JSON.stringify(seen)}` }; if (dist(s, side) < 0.8) got = true; else { await bot.goTo(s, side, { arrive: 0.7, sprintBeyond: 99, direct: dist(s, side) < 12 }); await sleep(TICK); } }
+    await bot.keys(new Set()); await sleep(250); s = await bot.peek(); seen[side.n] = s.prompt; if (/PUT IN CAR/.test(s.prompt)) near = near || s.targets.find(t => t.label === 'PUT IN CAR');
+  }
+  const allSides = sides.length >= 3 && sides.every(p => seen[p.n] === 'E · PUT IN CAR');
+  // the phone: a finger on the screen, then ACT says PUT IN; tap it
+  await page.touchscreen.tap(page.viewportSize().width * 0.5, page.viewportSize().height * 0.3); await sleep(400);
+  const actB = await page.evaluate(() => { const b = VH.Input.buttons.find(b => b.act); return b ? { ...b } : null; });
+  if (actB && actB.label === 'PUT IN') { const c = await page.evaluate(r => { const c = document.getElementById('game'), b = c.getBoundingClientRect(), k = b.width / c.width, I = VH.Input; return { x: b.left + ((r.x + r.w / 2) * I.scale + I.offX) * k, y: b.top + ((r.y + r.h / 2) * I.scale + I.offY) * k }; }, actB); await page.touchscreen.tap(c.x, c.y); await sleep(500); }
+  s = await bot.peek(); const inCar = s.targets.some(t => / · IN CAR$/.test(t.label)); const car1 = (await copCar(bot)).c; // (after the walk round it and the put-in)
+  const moved = parked && car1 ? Math.hypot(car1.x - parked.x, car1.y - parked.y) : 99;
+  const ok = !!marked && allSides && !!actB && actB.label === 'PUT IN' && inCar && moved < 3;
+  return { ok, note: `car marked PUT IN CAR while escorting ${far} m away: ${!!marked}; prompt by side: ${sides.map(p => p.n + ' "' + seen[p.n] + '"').join(', ')}; touch ACT: ${actB && actB.label}; in the car: ${inCar}; the parked car moved ${moved.toFixed(1)} m meanwhile` };
+};
+const SCEN_DEV = { 'kev-parked-touch': { ...devices['iPhone 13'], viewport: { width: 844, height: 390 }, screen: { width: 844, height: 390 } }, 'kev-put-in': { viewport: { width: 1280, height: 800 }, hasTouch: true } };
+const SCEN_URL = { 'kev-parked': '?play=cop&hour=21', 'kev-parked-touch': '?play=cop&hour=21', 'kev-put-in': '?play=cop&hour=21', 'kerb-walk': '?play=schoolie&hour=13', 'foot-search': '?play=schoolie&hour=22', 'flag-down': '?play=schoolie&hour=20', 'mayhem-ramp': '?play=roam&hour=21', 'release-bike': '?play=schoolie&job=1&hour=21', 'merv-gentle': '?play=grump&hour=21', 'ditch-careful': '?play=schoolie&job=1&hour=21', 'ditch-sloppy': '?play=schoolie&job=1&hour=21', resume: '?play=cop&hour=19.5', 'doughnut-sink': '?play=schoolie&night=2&hour=19.5', bail: '?play=cop&hour=21', swim: '?play=schoolie&hour=20', 'gopher-foot': '?play=cop&hour=21', restart: '?play=cop&hour=21' };
 async function runScenario(name) {
-  const browser = await chromium.launch(); const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const browser = await chromium.launch(); const page = await (await browser.newContext(SCEN_DEV[name] || { viewport: { width: 1280, height: 800 } })).newPage();
   const errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(BASE + SCEN_URL[name]); await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 }); await sleep(800);
   for (let i = 0; i < 5; i++) { const st = await page.evaluate(() => VH.Game.state); if (st === 'pause') await page.keyboard.press('Escape'); else if (st === 'brief') await page.keyboard.press('Enter'); else break; await sleep(400); } // a lost-focus pause or a brief first

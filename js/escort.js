@@ -1,9 +1,10 @@
 // Kev's prisoners, start to finish. Everyone Kev cuffs (the hoon, ding dong ditchers, the tram-jacker, the train
 // robber) becomes a prisoner who stays where they were cuffed until Kev collects them:
 //   E · GRAB          take them by the arm; they walk beside you (a walk, not a run)
-//   E · PUT IN CAR    at the rear door of a police car (two in the back) or the paddy wagon (six); a prisoner in a car
-//                     can't get away
-//   E · TAKE OUT      at the rear door again, at the lock-up or the station
+//   E · PUT IN CAR    anywhere within 4.5 m of a police car (two in the back) or the paddy wagon (six), any side; while
+//                     you're escorting, the car is outlined and marked (with an arrow when it's off screen); a prisoner
+//                     in a car can't get away
+//   E · TAKE OUT      beside the car again, at the lock-up or the station
 //   E · HAND OVER     at the duty officer's desk: the lock-up's front steps or the police station's door
 // Walking a prisoner fills a RESTLESS meter (faster if you run or bump into things); full, they shove free and leg it,
 // still cuffed and slower, and it's a tackle (an easy one) to grab them back. The walk from the car to the desk is a
@@ -15,18 +16,25 @@
   const sfx = (n, o) => window.SFX && SFX.play(n, o);
   const G = () => VH.Game; const pl = () => G().player; const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const E = VH.Escort = { list: [], leading: null, paddy: null };
-  const GRAB_R = 2.2, DOOR_R = 2.6, DESK_R = 4.5;
+  const GRAB_R = 2.2, CAR_R = 4.5, DESK_R = 4.5; // CAR_R: PUT IN CAR / TAKE OUT this close to any side of the car's body
   E.reset = function () { E.list = []; E.leading = null; E.toCell = []; if (E.paddy && E.paddy.v) E.paddy.v.removed = true; E.paddy = null; };
   const key = () => VH.Input.touchMode ? 'ACT' : 'E';
   // the desks where a prisoner is handed over
   E.desks = () => VH.Shops.list.filter(s => s.desk).map(s => ({ x: s.door.x - s.door.nx * 1.5, y: s.door.y - s.door.ny * 1.5, label: s.desk === 'lockup' ? 'LOCK-UP' : 'STATION', who: s.officer, shop: s }));
   // cars a prisoner can go in: Kev's police cars and the paddy wagon (not wrecks under tow)
   const capacity = v => v.type === 'paddy' ? 6 : v.type === 'truck' ? 1 : 2;
-  const carries = v => !v.rail && !(v.def && (v.def.heli || v.def.bike || v.def.gopher));
+  const carries = v => !v.rail && !v.boat && !(v.def && (v.def.heli || v.def.bike || v.def.gopher));
   E.cars = () => G().vehicles.filter(v => !v.removed && !v.sinking && !v.delivery && (E.inBack(v).length || (!v.tow && !v.dead)) && carries(v) && (v.owned || v === G().lastVeh || v === G().player.vehicle || E.inBack(v).length));
-  E.rearDoor = v => { const b = -v.def.L * 0.18, a = v.ang, s = (v.def.W / 2 + 0.7); return { x: v.x + Math.cos(a) * b + Math.cos(a + Math.PI / 2) * s, y: v.y + Math.sin(a) * b + Math.sin(a + Math.PI / 2) * s }; };
+  E.rearDoor = v => // (only tools/e2e_escort.mjs uses this now; it's within reach of the car)
+    { const b = -v.def.L * 0.18, a = v.ang, s = (v.def.W / 2 + 0.7); return { x: v.x + Math.cos(a) * b + Math.cos(a + Math.PI / 2) * s, y: v.y + Math.sin(a) * b + Math.sin(a + Math.PI / 2) * s }; };
   E.canTakeOut = c => c.dead || c.tow || E.desks().some(d => dist(d, c) < 45);
-  E.nearCar = function () { const p = pl(); let best = null, bd = DOOR_R; for (const v of E.cars()) { const d = dist(E.rearDoor(v), p); if (d < bd) { bd = d; best = v; } } return best; };
+  // the gap from a point to the car's body (its collision circles), and the circle centre nearest it
+  E.bodyDist = (v, p) => { let d = Infinity, at = v; v.eachCircle((cx, cy, r) => { const e = Math.hypot(cx - p.x, cy - p.y) - r; if (e < d) { d = e; at = { x: cx, y: cy }; } }); return { d: Math.max(0, d), at }; };
+  // the nearest usable car within reach of Kev, from any side (not through a wall); ok() narrows it (room in the back...)
+  E.nearCar = function (ok) { const p = pl(); if (p.inShop) return null; let best = null, bd = CAR_R; for (const v of E.cars()) { if (ok && !ok(v)) continue; const b = E.bodyDist(v, p); if (b.d < bd && !VH.Nav.crossesWall(p.x, p.y, b.at.x, b.at.y)) { bd = b.d; best = v; } } return best; };
+  const room = v => !v.dead && !v.tow && E.inBack(v).length < capacity(v), outable = v => E.inBack(v).length > 0 && E.canTakeOut(v);
+  // while escorting: the car to put them in (the nearest with room), outlined in the world and marked on the HUD
+  E.carTarget = () => { if (!E.leading || !pl().onFoot || (pl().inShop && pl().inShop.desk)) return null; return E.nearCar(room) || E.cars().filter(room).sort((a, b) => dist(a, pl()) - dist(b, pl()))[0] || null; }; // (the one E would use, when in reach)
   E.inBack = v => E.list.filter(q => q.prisoner.car === v);
   // at a front desk: inside, at the counter
   E.nearDesk = () => { const s = pl().inShop; return s && s.desk && dist(pl(), s.counter) < 3.6 ? E.desks().find(d => d.shop === s) : null; };
@@ -35,7 +43,7 @@
   E.add = function (p, name, label) {
     const g = G(); p.prisoner = { name, label: label || p.label || name.replace(/^(A|THE) /, ''), stage: 'cuffed', restless: 0, walkedIn: false }; p.shirt = '#ff7a2f'; /* a bright prisoner's bib: never lost in a crowd */ p.prisoner.job = VH.Missions.job; p.tag = 'prisoner'; p.state = 'idle'; p.stay = true; p.frozen = 0; p.cornered = false; p.threat = null;
     if (!E.list.includes(p)) E.list.push(p);
-    if (g.char === 'cop') { g.callout('CUFFED!', '#9fd4ec'); g.toast(`PUT THEM IN THE CAR (${key()} AT THE REAR DOOR) OR WALK THEM TO THE LOCK-UP`, '#9fd4ec'); }
+    if (g.char === 'cop') { g.callout('CUFFED!', '#9fd4ec'); g.toast(`${key()} TO GRAB, THEN ${key()} BESIDE YOUR CAR TO PUT THEM IN, OR WALK THEM TO THE LOCK-UP`, '#9fd4ec'); }
     return p;
   };
   // a prisoner with no person to show (the train robber): one steps down where they're caught
@@ -48,10 +56,11 @@
     const lead = E.leading;
     if (lead) {
       const desk = E.nearDesk(); if (desk) { E.handOver(lead, desk); return true; }
-      const car = E.nearCar(); if (car) { if (E.inBack(car).length >= capacity(car)) { g.toast('NO ROOM IN THE BACK', '#ff9a30'); return true; } E.putIn(lead, car); return true; }
+      const car = E.nearCar(room); if (car) { E.putIn(lead, car); return true; }
+      if (E.nearCar()) { g.toast('NO ROOM IN THE BACK', '#ff9a30'); return true; }
       lead.prisoner.stage = 'cuffed'; lead.state = 'idle'; E.leading = null; g.toast(`LET GO. ${key()} TO GRAB AGAIN`, '#9fd4ec'); return true;
     }
-    const car = E.nearCar(); if (car && E.inBack(car).length && E.canTakeOut(car)) { const q = E.inBack(car)[0]; E.takeOut(q, car); return true; }
+    const car = E.nearCar(outable); if (car) { const q = E.inBack(car)[0]; E.takeOut(q, car); return true; }
     const q = E.list.find(q => (q.prisoner.stage === 'cuffed' || (q.prisoner.stage === 'loose' && q.frozen > 0 && q.frozen < 50)) && dist(q, p) < GRAB_R && g.arrestAllowed(q) && g.arrestAllowed('player'));
     if (q) { E.grab(q); return true; }
     return false;
@@ -140,14 +149,15 @@
     if (ins && ins.desk && E.leading) out.push({ x: ins.counter.x, y: ins.counter.y, label: 'DESK', r: 1.5, col: '#9be15d' }); // inside: up to the counter
     else if (E.leading || E.list.some(q => q.prisoner.stage === 'car')) for (const d of E.desks()) out.push({ x: d.x, y: d.y, label: d.label + ' DOOR', r: 4, col: '#9be15d' });
     // the rear door of the nearest car that can take them (or the car they're in, to take them out)
-    if (pl().onFoot && !(ins && ins.desk)) { const want = E.leading ? E.cars().filter(v => E.inBack(v).length < capacity(v)) : E.cars().filter(v => E.inBack(v).length); const c = want.sort((a, b) => dist(a, pl()) - dist(b, pl()))[0]; if (c && dist(c, pl()) < 120) { const d = E.rearDoor(c); out.push({ x: d.x, y: d.y, label: 'REAR DOOR', r: 1.2, col: '#7fd4ff' }); } }
+    // escorting: the car to put them in, however far (its own arrow when it's off screen); its outline is drawTop
+    const ct = E.carTarget(); if (ct) out.push({ x: ct.x, y: ct.y, label: 'PUT IN CAR', r: ct.def.L / 2 + 1, col: '#7fd4ff' });
     return out;
   };
   // the line just above the objective
   E.prompt = function () {
     const p = pl(); if (G().char !== 'cop' || !p.onFoot || !E.list.length) return '';
-    if (E.leading) { const desk = E.nearDesk(); if (desk) return key() + ' · HAND OVER'; const car = E.nearCar(); if (car) return key() + ' · PUT IN CAR'; return ''; }
-    const car = E.nearCar(); if (car && E.inBack(car).length && E.canTakeOut(car)) return key() + ' · TAKE OUT';
+    if (E.leading) { const desk = E.nearDesk(); if (desk) return key() + ' · HAND OVER'; if (E.nearCar(room)) return key() + ' · PUT IN CAR'; if (E.nearCar()) return 'NO ROOM IN THE BACK'; return ''; }
+    if (E.nearCar(outable)) return key() + ' · TAKE OUT';
     const q = E.list.find(q => (q.prisoner.stage === 'cuffed' || (q.prisoner.stage === 'loose' && q.frozen > 0 && q.frozen < 50)) && dist(q, p) < GRAB_R); if (q) return key() + ' · GRAB';
     return '';
   };
@@ -155,9 +165,18 @@
     if (!E.list.length) return '';
     const p = pl(); const lead = E.leading; const inCar = E.list.filter(q => q.prisoner.stage === 'car').length; const loose = E.list.some(q => q.prisoner.stage === 'loose');
     if (loose) return 'A PRISONER IS LOOSE: CATCH THEM AGAIN';
-    if (lead) return p.inShop && p.inShop.desk ? `UP TO THE DESK: ${key()} TO HAND THEM OVER` : `ESCORTING (RESTLESS ${Math.round(lead.prisoner.restless * 100)}%): ${key()} AT A CAR'S REAR DOOR, OR WALK THEM INTO THE LOCK-UP OR THE STATION`;
-    if (inCar) { const c = E.list.find(q => q.prisoner.stage === 'car').prisoner.car; return p.vehicle || !E.canTakeOut(c) ? `${inCar} IN THE BACK: ${p.vehicle ? '' : 'GET IN AND '}DRIVE TO THE LOCK-UP OR THE STATION` : `${inCar} IN THE BACK: ${key()} AT THE REAR DOOR, THEN WALK THEM IN TO THE DESK`; }
+    if (lead) return p.inShop && p.inShop.desk ? `UP TO THE DESK: ${key()} TO HAND THEM OVER` : `ESCORTING (RESTLESS ${Math.round(lead.prisoner.restless * 100)}%): ${key()} BESIDE THE MARKED CAR, OR WALK THEM INTO THE LOCK-UP OR THE STATION`;
+    if (inCar) { const c = E.list.find(q => q.prisoner.stage === 'car').prisoner.car; return p.vehicle || !E.canTakeOut(c) ? `${inCar} IN THE BACK: ${p.vehicle ? '' : 'GET IN AND '}DRIVE TO THE LOCK-UP OR THE STATION` : `${inCar} IN THE BACK: ${key()} BESIDE THE CAR, THEN WALK THEM IN TO THE DESK`; }
     return `${key()} TO GRAB THE PRISONER: PUT THEM IN YOUR CAR, OR WALK THEM TO THE LOCK-UP (B: THE PADDY WAGON)`;
+  };
+  // above the lighting: the car to put them in, outlined (solid and bright once Kev is within reach)
+  E.drawTop = function (ctx, left, top, S) {
+    const v = E.carTarget(); if (!v) return; const near = E.nearCar(room) === v; const t = G().t;
+    const pad = near ? 0.5 : 0.7 + Math.sin(t * 5) * 0.25; const hl = v.def.L / 2 + pad, hw = v.def.W / 2 + pad;
+    ctx.save(); ctx.translate(Math.round((v.x - left) * S), Math.round((v.y - top) * S)); ctx.rotate(v.ang);
+    ctx.lineWidth = near ? 3 : 2; ctx.strokeStyle = '#120c24'; ctx.strokeRect(-hl * S - 1, -hw * S - 1, hl * 2 * S + 2, hw * 2 * S + 2);
+    ctx.lineWidth = near ? 2 : 1; ctx.strokeStyle = near ? '#e8fbff' : '#7fd4ff'; ctx.globalAlpha = near ? 1 : 0.65 + Math.sin(t * 5) * 0.35; ctx.strokeRect(-hl * S, -hw * S, hl * 2 * S, hw * 2 * S);
+    ctx.restore();
   };
   // cuffs on the prisoners, the restless bar, heads in the back seat
   E.draw = function (ctx, left, top, S) {

@@ -208,11 +208,11 @@
       const why = lv.removed && !lv.sinking ? 'GONE' : lv.sinking || lv.removed ? 'SUNK' : lv.dead ? 'WRECKED' : lv.driver && lv.driver !== 'player' ? 'TAKEN' : '';
       if (why) { if (!Game.lastGoneSaid) { Game.lastGoneSaid = true; Game.toast(`YOUR ${vName(lv)} IS ${why === 'GONE' ? 'GONE' : why === 'SUNK' ? 'AT THE BOTTOM OF THE BAY' : why === 'WRECKED' ? 'A WRECK' : 'GONE: SOMEONE ELSE HAS IT'}`, Game.MINE_COL); } Game.lastVeh = null; }
     }
-    const cop = Game.char === 'cop' ? VH.Police.kevCar() : null;
-    if (cop && pl.vehicle !== cop) out.push({ x: cop.x, y: cop.y, label: 'COP CAR', col: Game.MINE_COL, mine: true, v: cop });
+    const cop = Game.char === 'cop' ? VH.Police.kevCar() : null; const esc = VH.Escort.carTarget(); // (escorting: that car is marked PUT IN CAR instead)
+    if (cop && pl.vehicle !== cop && cop !== esc) out.push({ x: cop.x, y: cop.y, label: 'COP CAR', col: Game.MINE_COL, mine: true, v: cop });
     for (const gr of Game.gateRides || []) if (!gr.removed && pl.vehicle !== gr) out.push({ x: gr.x, y: gr.y, label: gr.def.bike ? 'YOUR BIKE' : 'OLD HATCHBACK', col: Game.MINE_COL, mine: true, v: gr });
     const of = Game.offered; if (of && !of.removed && pl.vehicle !== of) out.push({ x: of.x, y: of.y, label: 'A CAR', col: Game.MINE_COL, mine: true, v: of });
-    const l2 = Game.lastVeh; if (l2 && l2 !== cop && pl.vehicle !== l2 && !(l2.def && l2.def.heli && l2.z > 1)) out.push({ x: l2.x, y: l2.y, label: (l2.owned && l2.type === 'police' ? 'COP CAR' : 'YOUR ' + vName(l2)), col: Game.MINE_COL, mine: true, v: l2 });
+    const l2 = Game.lastVeh; if (l2 && l2 !== cop && l2 !== esc && pl.vehicle !== l2 && !(l2.def && l2.def.heli && l2.z > 1)) out.push({ x: l2.x, y: l2.y, label: (l2.owned && l2.type === 'police' ? 'COP CAR' : 'YOUR ' + vName(l2)), col: Game.MINE_COL, mine: true, v: l2 });
     return out;
   };
 
@@ -254,7 +254,7 @@
     Game.t += dt; if (Game.timeOverride == null) Game.hour += dt * Game.clockRate; if (Game.hour >= 24) Game.hour -= 24;
     VH.Lockup.updateRide(dt); VH.Lockup.update(dt);
     const pl = Game.player; const active = Game.vehicles.filter(v => !v.removed && !v.scripted && Math.hypot(v.x - pl.x, v.y - pl.y) < 260);
-    for (const v of active) { if (v.ai && !v.police && v.ai.mode !== 'pursue' && v.ai.mode !== 'hoon') VH.AI.drive(v, dt, active); else if (!v.rail && v.driver !== 'player') { v.throttle = 0; v.brake = 1; } v.update(dt); }
+    for (const v of active) { if (v.ai && !v.police && v.ai.mode !== 'pursue' && v.ai.mode !== 'hoon') VH.AI.drive(v, dt, active); else if (!v.rail && v.driver !== 'player') { v.throttle = 0; v.brake = 0; v.park = 1; } v.update(dt); v.park = 0; }
     for (const v of active) { VH.Collide.walls(v); VH.Props.collideVehicle(v); }
     VH.Collide.vehicles(active);
     const dodge = VH.Lockup.ride ? [...active, VH.Lockup.ride.v] : active;
@@ -488,15 +488,16 @@
     // AI
     const active = Game.vehicles.filter(v => !v.removed && (v.rail || v.missionDrive || Math.hypot(v.x - pl.x, v.y - pl.y) < 260)); // the tram and train run wherever you are (a runaway doesn't wait for you)
     for (const v of active) {
-      const managed = v.police || v.backup || v.watch || v.scripted || v.delivery;
+      const managed = v.police || v.backup || v.watch || v.scripted || v.delivery; v.park = 0;
+      if (v.ai && v.driver !== 'player' && !managed && !v.rail && !v.tow && (v.owned || v === Game.lastVeh)) v.ai = null; // the player's own car is never AI traffic (defensive: nothing hands it one today)
       if (v.ai && v.driver !== 'player' && !managed && v.ai.mode !== 'pursue' && v.ai.mode !== 'hoon') VH.AI.drive(v, dt, active);
       else if (!v.ai && v.driver !== 'player' && !v.rail && !managed && v.coastT > 0) { v.coastT -= dt; v.throttle = 0; v.brake = 0; v.handbrake = 0; v.steer = 0; } // bailed out of: it rolls on
-      else if (!v.ai && v.driver !== 'player' && !v.rail && !managed) { v.throttle = 0; v.brake = v.speed > 0.2 ? 0.6 : 0; v.handbrake = v.parked || v.block ? 1 : 0; v.steer = 0; }
+      else if (!v.ai && v.driver !== 'player' && !v.rail && !managed) { v.throttle = 0; v.brake = 0; v.park = 1; v.handbrake = v.parked || v.block ? 1 : 0; v.steer = 0; } // nobody at the wheel: parked (brake alone would back it away)
       if (v.rail && v.driver !== 'player' && !v.missionDrive) { v.throttle = 0; if (v.coastT > 0) { v.coastT -= dt; v.brake = 0; } else v.brake = 0.5; }
     }
     Game.updateCop(dt);
     VH.RB && VH.RB.preVehicles(dt); // Round B hook: cars stop at the water's edge; rivals and hoons steer
-    for (const v of active) { v.update(dt); }
+    for (const v of active) { v.update(dt); v.park = 0; } // (park is set afresh each step, by the loop above)
     for (const v of active) { VH.Collide.walls(v); VH.Props.collideVehicle(v); }
     VH.Collide.vehicles(active);
     // people dodge, gulls flap, whales cruise
@@ -722,7 +723,7 @@
     if ((midnight && bluffD < 500) || Game.forceGhost) { ctx.globalCompositeOperation = 'lighter'; Game.ghostWhale.draw(ctx, left, top, S); ctx.globalCompositeOperation = 'source-over'; }
     VH.RB && VH.RB.drawAir(ctx, left, top, S); // Round B hook: fireworks, above the lighting and the fog
     // mission markers and floating text sit above the lighting
-    VH.Shops.drawMarkers(ctx, left, top, S); VH.Missions.drawWorld(ctx, left, top, S, scale);
+    VH.Shops.drawMarkers(ctx, left, top, S); VH.Escort.drawTop(ctx, left, top, S); VH.Missions.drawWorld(ctx, left, top, S, scale);
     const ct = VH.Missions.chaseTarget && VH.Missions.chaseTarget(); if (ct && !ct.rail && !ct.removed) Game.drawDamageBar(ctx, ct, left, top, S);
     // your car (light blue) and the waypoint (white) when they're in view
     if (!Game.demo) {
@@ -731,7 +732,7 @@
     }
     FX.drawTexts(ctx, left, top, S, 1);
     // "E · borrow the ute" floating over the vehicle you're standing next to
-    if (Game.state === 'play' && pl.onFoot && !pl.hidden && VH.UI && !VH.Missions.torch() && !VH.Tackle.on && !VH.Police.arrest && !pl.inShop) {
+    if (Game.state === 'play' && pl.onFoot && !pl.hidden && VH.UI && !VH.Missions.torch() && !VH.Tackle.on && !VH.Police.arrest && !pl.inShop && !VH.Escort.leading && !VH.Escort.prompt()) { // (with a prisoner, E puts them in or lets go: no "get in" over a car)
       const v = Game.nearestVehicle(pl.x, pl.y, Game.ENTER_R);
       if (v) { const str = VH.UI.enterPrompt(v); const tw = U.textWidth(str, 1); const sx = Math.round((v.x - left) * S), sy = Math.round((v.y - top) * S) - 22; ctx.fillStyle = 'rgba(18,12,36,0.82)'; ctx.fillRect(sx - tw / 2 - 3, sy - 3, tw + 6, 13); ctx.fillStyle = '#38e0c8'; ctx.fillRect(sx - tw / 2 - 3, sy - 3, tw + 6, 1); U.text(ctx, str, sx, sy, { align: 'center', color: '#fff' }); }
     }

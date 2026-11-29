@@ -80,6 +80,8 @@
       // engine and brakes: punchy off the line, strong brakes
       if (thr > 0 || (d.gopher && this.boostT > 0 && this.driver === 'player' && !(brk > 0))) { if (vF < maxV) vF += d.accel * (thr || 1) * (this.boostT > 0 ? 1.8 : 1) * dt * (1 - Math.max(0, vF) / maxV * 0.8); }
       if (brk > 0) { if (vF > 0.3) vF -= d.brake * brk * dt; else if (!dead && vF > -maxV * 0.3) vF -= d.accel * 0.5 * brk * dt; }
+      // parked with nobody at the wheel: the brakes hold it whichever way it's pushed (the brake pedal alone reverses once it's stopped)
+      if (this.park && !thr && !brk) vF -= Math.sign(vF) * Math.min(Math.abs(vF), d.brake * 0.6 * dt);
       // rolling drag + surface drag (light on bitumen so the speed holds)
       vF -= vF * (0.04 + surf.drag * (d.gopher ? 0.3 : d.offroad ? 0.12 : 0.5)) * dt; /* Round B hook: offroad */
       if (!thr && !brk) vF -= Math.sign(vF) * Math.min(Math.abs(vF), 1.6 * dt);

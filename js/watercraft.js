@@ -106,6 +106,7 @@
       const maxV = wet ? d.maxV * (this.boostT > 0 ? 1.25 : 1) * (1 - this.damage * 0.3) * (this.cargo ? 0.9 : 1) : 2.5;
       if (thr > 0 && vF < maxV) vF += d.accel * thr * dt * (1 - Math.max(0, vF) / maxV * 0.65);
       if (brk > 0) { if (vF > 0.5) vF -= d.brake * brk * dt; else if (vF > -maxV * 0.3) vF -= d.accel * 0.4 * brk * dt; }
+      if (this.park && !thr && !brk) vF -= Math.sign(vF) * Math.min(Math.abs(vF), d.brake * 0.6 * dt); // nobody aboard: it drifts to a stop (no reversing off on its own)
       this.plane += ((wet && vF > d.planeV ? 1 : 0) - this.plane) * Math.min(1, dt * 2.2);
       vF -= vF * (wet ? 0.32 - 0.2 * this.plane : 3.5) * dt; if (!thr && !brk) vF -= Math.sign(vF) * Math.min(Math.abs(vF), 0.8 * dt);
       const slide = d.jetski && this.handbrake && wet ? 0.3 : 1;
@@ -263,6 +264,7 @@
   // ---- the police boat: a real boat (the shared vehicle path), steered by throttle and rudder ----
   // it chases (and boards) you when you're afloat, and patrols with its spotlight for the fireworks import
   function steerBoat(b, aim, spd) {
+    b.park = 0; // (someone's steering it: not parked)
     const want0 = Math.atan2(aim.y - b.y, aim.x - b.x); let chosen = null;
     for (const da of [0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3, 1.9, -1.9, 2.6, -2.6]) { const a = want0 + da; let ok = true; for (const r of [7, 14]) if (!Wt.isWater(b.x + Math.cos(a) * r, b.y + Math.sin(a) * r)) ok = false; if (ok) { chosen = a; break; } }
     if (chosen == null) { b.throttle = 0; b.brake = 1; b.steer = 1; return; }
@@ -349,6 +351,7 @@
   // ---- Kev: water hoons to board ----
   Wt.driveHoon = function (h, dt) {
     if (h.cuffed || h.driver === 'player' || !h.rider || !h.hoon) { if (!h.driver) { h.throttle = 0; h.steer = 0; } return; }
+    h.park = 0; // (a hoon at the helm: not parked)
     const pl = G().player; const near = dist(h, pl) < 40;
     if (!h.wp || dist(h, h.wp) < 15) h.wp = Wt.openNear(h.base, 200);
     const aim = near ? { x: h.x + (h.x - pl.x), y: h.y + (h.y - pl.y) } : h.wp;
